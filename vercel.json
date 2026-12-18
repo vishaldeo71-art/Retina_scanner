@@ -1,9 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "cd frontend && npm install && npm run build",
+  "installCommand": "npm ci --prefix frontend --include=dev",
+  "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    {
+      "source": "/health",
+      "destination": "https://retina-scanner.onrender.com/health"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://retina-scanner.onrender.com/api/:path*"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
