@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark light;
+
+  --bg-primary: light-dark(#f4f7fb, #060b14);
+  --bg-secondary: light-dark(#ffffff, #0d1524);
+  --bg-card: light-dark(#ffffff, #111c2e);
+  --bg-elevated: light-dark(#eef3fa, #162238);
+
+  --accent-primary: light-dark(#009e96, #00d4c8);
+  --accent-secondary: light-dark(#2563eb, #4f8cff);
+
+  --text-primary: light-dark(#0f172a, #f8fafc);
+  --text-secondary: light-dark(#475569, #94a3b8);
+
+  --status-warning: #f59e0b;
+  --status-alert: #ef4444;
+  --status-success: #10b981;
+
+  --border-subtle: light-dark(rgba(15, 23, 42, 0.1), rgba(148, 163, 184, 0.14));
+  --border-accent: light-dark(rgba(0, 158, 150, 0.35), rgba(0, 212, 200, 0.32));
+
+  --font-sans: "Inter", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Manrope", "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  accent-color: var(--accent-primary);
+  scrollbar-color: light-dark(#cbd5e1, #26354d) light-dark(#f1f5f9, #09101d);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+  background-color: color-mix(in srgb, var(--bg-card) 86%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+}
+
+/* Native <dialog> modal scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 0;
+  max-width: min(92vw, 720px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+dialog::backdrop {
+  background: rgba(6, 11, 20, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

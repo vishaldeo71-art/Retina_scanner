@@ -1,0 +1,338 @@
+import base64
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+from uuid import uuid4
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from app.core.config import settings
+from app.core.security import enforce_rate_limit, get_optional_user_id
+from app.schemas.scan import (
+    AnalyticsResponse,
+    ModelMetricsResponse,
+    ModelStatusResponse,
+    QualityMetrics,
+    ScanListResponse,
+    ScanRecord,
+)
+from app.services.image_validator import validate_retinal_image
+from app.services.inference import load_evaluation_metrics, registry
+from app.services.pdf_report import generate_scan_pdf
+
+router = APIRouter()
+
+# In-memory user-scoped store (paired with optional consented file storage)
+_SCANS_BY_USER: Dict[str, Dict[str, ScanRecord]] = {}
+
+
+def _user_bucket(user_id: str) -> Dict[str, ScanRecord]:
+    return _SCANS_BY_USER.setdefault(user_id, {})
+
+
+async def _read_upload_bounded(file: UploadFile) -> bytes:
+    data = await file.read()
+    if len(data) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds maximum allowed size of {settings.max_upload_bytes // (1024 * 1024)} MB.",
+        )
+    return data
+
+
+@router.get("/health")
+async def health():
+    return {
+        "status": "ok",
+        "service": settings.app_name,
+        "version": settings.app_version,
+    }
+
+
+@router.get("/api/model/status", response_model=ModelStatusResponse)
+async def model_status():
+    return registry.status()
+
+
+@router.get("/api/model/metrics", response_model=ModelMetricsResponse)
+async def model_metrics():
+    return load_evaluation_metrics()
+
+
+@router.post(
+    "/api/images/validate",
+    response_model=QualityMetrics,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+async def validate_image_endpoint(file: UploadFile = File(...)):
+    raw = await _read_upload_bounded(file)
+    return validate_retinal_image(raw)
+
+
+@router.post(
+    "/api/scans",
+    response_model=ScanRecord,
+    dependencies=[Depends(enforce_rate_limit)],
+)
+async def create_scan(
+    file: UploadFile = File(...),
+    mode: str = Form("real"),
+    consent_to_store: bool = Form(False),
+    model_track: str = Form("efficientnet_b0"),
+    user_id: str = Depends(get_optional_user_id),
+):
+    raw = await _read_upload_bounded(file)
+    quality = validate_retinal_image(raw)
+    scan_id = f"scan-{uuid4().hex[:10]}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    safe_name = Path(file.filename or "retinal_upload.png").name
+
+    image_data_url = (
+        f"data:image/{quality.format.lower() if quality.format in ('JPEG', 'PNG') else 'png'};base64,"
+        + base64.b64encode(raw).decode("ascii")
+    )
+
+    stored_file_path: Optional[Path] = None
+    if consent_to_store and quality.status != "rejected":
+        user_dir = settings.storage_dir / user_id
+        user_dir.mkdir(parents=True, exist_ok=True)
+        stored_file_path = user_dir / f"{scan_id}_{safe_name}"
+        stored_file_path.write_bytes(raw)
+
+    if quality.status == "rejected":
+        record = ScanRecord(
+            id=scan_id,
+            created_at=now_iso,
+            image_name=safe_name,
+            image_url=image_data_url,
+            heatmap_url=None,
+            quality_status=quality.status,
+            quality_metrics=quality,
+            analysis_status="recapture_required",
+            model_name=model_track,
+            model_version=registry.model_version,
+            processing_time_ms=0,
+            inference_mode="demo" if mode == "demo" else "real",
+            is_demo=mode == "demo",
+            consent_to_store=consent_to_store,
+            summary_statement="Image quality insufficient for reliable analysis. Please recapture and upload another photograph.",
+            predictions=[],
+        )
+        _user_bucket(user_id)[scan_id] = record
+        return record
+
+    # Real inference vs unavailable checkpoint
+    if model_track != "efficientnet_b0":
+        record = ScanRecord(
+            id=scan_id,
+            created_at=now_iso,
+            image_name=safe_name,
+            image_url=image_data_url,
+            heatmap_url=None,
+            quality_status=quality.status,
+            quality_metrics=quality,
+            analysis_status="model_unavailable",
+            model_name=f"{model_track} adapter",
+            model_version="adapter-unloaded",
+            processing_time_ms=0,
+            inference_mode="real",
+            is_demo=False,
+            consent_to_store=consent_to_store,
+            summary_statement=f"Model unavailable: {model_track} weights are not loaded. Configure a verified checkpoint to run inference.",
+            predictions=[],
+        )
+        _user_bucket(user_id)[scan_id] = record
+        return record
+
+    if not registry.checkpoint_loaded:
+        record = ScanRecord(
+            id=scan_id,
+            created_at=now_iso,
+            image_name=safe_name,
+            image_url=image_data_url,
+            heatmap_url=None,
+            quality_status=quality.status,
+            quality_metrics=quality,
+            analysis_status="model_unavailable",
+            model_name="EfficientNet-B0",
+            model_version="unloaded",
+            processing_time_ms=0,
+            inference_mode="demo" if mode == "demo" else "real",
+            is_demo=mode == "demo",
+            consent_to_store=consent_to_store,
+            summary_statement=(
+                "Model unavailable: retinascan_efficientnet_b0.pth is not loaded. "
+                "Quality heuristics completed without fabricating medical predictions."
+            ),
+            predictions=[],
+        )
+        _user_bucket(user_id)[scan_id] = record
+        return record
+
+    findings, heatmap_url, elapsed_ms = registry.run_real_inference(raw, scan_id)
+    any_flagged = any(f.flagged for f in findings)
+    record = ScanRecord(
+        id=scan_id,
+        created_at=now_iso,
+        image_name=safe_name,
+        image_url=image_data_url,
+        heatmap_url=heatmap_url,
+        quality_status=quality.status,
+        quality_metrics=quality,
+        analysis_status="flagged_for_review" if any_flagged else "completed",
+        model_name="EfficientNet-B0",
+        model_version=registry.model_version,
+        processing_time_ms=elapsed_ms,
+        inference_mode="real",
+        is_demo=False,
+        consent_to_store=consent_to_store,
+        summary_statement=(
+            "Pattern flagged for professional review above configured threshold."
+            if any_flagged
+            else "No target pattern exceeded the configured threshold."
+        ),
+        predictions=findings,
+    )
+    _user_bucket(user_id)[scan_id] = record
+    return record
+
+
+@router.get("/api/scans", response_model=ScanListResponse)
+async def list_scans(
+    search: Optional[str] = Query(default=None),
+    finding: Optional[str] = Query(default=None),
+    quality: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user_id: str = Depends(get_optional_user_id),
+):
+    items = list(_user_bucket(user_id).values())
+    if search:
+        q = search.lower()
+        items = [s for s in items if q in s.id.lower() or q in s.image_name.lower()]
+    if quality:
+        items = [s for s in items if s.quality_status == quality]
+    if finding:
+        items = [
+            s
+            for s in items
+            if any(p.flagged and p.code == finding for p in s.predictions)
+        ]
+    items.sort(key=lambda s: s.created_at, reverse=True)
+    total = len(items)
+    start = (page - 1) * page_size
+    return ScanListResponse(items=items[start : start + page_size], total=total)
+
+
+@router.get("/api/scans/{scan_id}", response_model=ScanRecord)
+async def get_scan(scan_id: str, user_id: str = Depends(get_optional_user_id)):
+    record = _user_bucket(user_id).get(scan_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    return record
+
+
+@router.get("/api/scans/{scan_id}/status")
+async def get_scan_status(scan_id: str, user_id: str = Depends(get_optional_user_id)):
+    record = _user_bucket(user_id).get(scan_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    return {
+        "id": record.id,
+        "analysis_status": record.analysis_status,
+        "quality_status": record.quality_status,
+    }
+
+
+@router.get("/api/scans/{scan_id}/heatmap")
+async def get_scan_heatmap(scan_id: str, user_id: str = Depends(get_optional_user_id)):
+    record = _user_bucket(user_id).get(scan_id)
+    if not record or not record.heatmap_url:
+        raise HTTPException(status_code=404, detail="Heatmap unavailable for this scan.")
+    _, b64 = record.heatmap_url.split(",", 1)
+    return Response(content=base64.b64decode(b64), media_type="image/png")
+
+
+@router.get("/api/scans/{scan_id}/report")
+async def get_scan_report(scan_id: str, user_id: str = Depends(get_optional_user_id)):
+    record = _user_bucket(user_id).get(scan_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    pdf_bytes = generate_scan_pdf(record)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="retinascan_{scan_id}.pdf"'
+        },
+    )
+
+
+@router.delete("/api/scans/{scan_id}")
+async def delete_scan(scan_id: str, user_id: str = Depends(get_optional_user_id)):
+    bucket = _user_bucket(user_id)
+    if scan_id not in bucket:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    del bucket[scan_id]
+
+    user_dir = settings.storage_dir / user_id
+    if user_dir.exists():
+        for f in user_dir.glob(f"{scan_id}_*"):
+            f.unlink(missing_ok=True)
+    return {"deleted": True, "id": scan_id}
+
+
+@router.get("/api/analytics", response_model=AnalyticsResponse)
+async def get_analytics(user_id: str = Depends(get_optional_user_id)):
+    items: List[ScanRecord] = list(_user_bucket(user_id).values())
+    total = len(items)
+    completed = sum(1 for s in items if s.analysis_status in ("completed", "flagged_for_review"))
+    flagged = sum(1 for s in items if s.analysis_status == "flagged_for_review")
+    recapture = sum(1 for s in items if s.analysis_status == "recapture_required")
+
+    findings_counts: Dict[str, int] = {}
+    quality_counts: Dict[str, int] = {"Passed": 0, "Warning": 0, "Rejected": 0}
+    for s in items:
+        q_key = s.quality_status.capitalize()
+        quality_counts[q_key] = quality_counts.get(q_key, 0) + 1
+        for p in s.predictions:
+            if p.flagged:
+                findings_counts[p.code] = findings_counts.get(p.code, 0) + 1
+
+    return AnalyticsResponse(
+        is_demo=not registry.checkpoint_loaded,
+        total_scans=total,
+        completed_analyses=completed,
+        flagged_for_review=flagged,
+        recapture_required=recapture,
+        activity_over_time=[
+            {
+                "date": datetime.now(timezone.utc).strftime("%b %d"),
+                "scans": total,
+                "flagged": flagged,
+            }
+        ]
+        if total > 0
+        else [],
+        findings_distribution=[
+            {"name": k, "count": v} for k, v in findings_counts.items()
+        ],
+        quality_distribution=[
+            {"status": k, "count": v} for k, v in quality_counts.items()
+        ],
+        recent_scans=sorted(items, key=lambda x: x.created_at, reverse=True)[:5],
+    )

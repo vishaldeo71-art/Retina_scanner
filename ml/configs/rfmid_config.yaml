@@ -1,0 +1,24 @@
+seed: 42
+image_size: 224
+batch_size: 32
+num_workers: 4
+
+efficientnet_b0:
+  dropout: 0.3
+  freeze_backbone_epochs: 3
+  total_epochs: 20
+  lr_head: 1.0e-3
+  lr_backbone: 1.0e-4
+  weight_decay: 1.0e-4
+  early_stopping_patience: 5
+  checkpoint_path: ml/checkpoints/retinascan_efficientnet_b0.pth
+
+foundation_adapters:
+  retfound:
+    model_name: vit_large_patch16_224
+    expected_checkpoint: ml/checkpoints/RETFound_cfp_weights.pth
+    license_note: "RETFound weights are subject to the RETFound repository license (non-commercial research / attribution). Verify before clinical or commercial use."
+  dinov3:
+    model_name: vit_base_patch16_dinov3.lvd1689m
+    expected_checkpoint: ml/checkpoints/dinov3_retinal_head.pth
+    license_note: "Verify DINOv3 model card and timm/Meta license terms before distribution."

@@ -1,0 +1,106 @@
+import axios from 'axios';
+import { supabase } from './supabase';
+import type {
+  AnalyticsResponse,
+  ModelMetricsResponse,
+  ModelStatusResponse,
+  QualityMetrics,
+  ScanRecord,
+} from '../types';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+
+export const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30000,
+});
+
+apiClient.interceptors.request.use(async (config) => {
+  if (supabase) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      config.headers.Authorization = `Bearer ${session.access_token}`;
+    }
+  }
+  return config;
+});
+
+export const api = {
+  async getHealth(): Promise<{ status: string; version: string }> {
+    const { data } = await apiClient.get('/health');
+    return data;
+  },
+
+  async getModelStatus(): Promise<ModelStatusResponse> {
+    const { data } = await apiClient.get('/api/model/status');
+    return data;
+  },
+
+  async getModelMetrics(): Promise<ModelMetricsResponse> {
+    const { data } = await apiClient.get('/api/model/metrics');
+    return data;
+  },
+
+  async validateImage(file: File): Promise<QualityMetrics> {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await apiClient.post('/api/images/validate', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async createScan(
+    file: File,
+    options: { mode: 'demo' | 'real'; consentToStore: boolean; modelTrack?: string }
+  ): Promise<ScanRecord> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('mode', options.mode);
+    form.append('consent_to_store', String(options.consentToStore));
+    if (options.modelTrack) {
+      form.append('model_track', options.modelTrack);
+    }
+    const { data } = await apiClient.post('/api/scans', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async getScans(params?: {
+    search?: string;
+    finding?: string;
+    quality?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<{ items: ScanRecord[]; total: number }> {
+    const { data } = await apiClient.get('/api/scans', { params });
+    return data;
+  },
+
+  async getScan(id: string): Promise<ScanRecord> {
+    const { data } = await apiClient.get(`/api/scans/${id}`);
+    return data;
+  },
+
+  async deleteScan(id: string): Promise<{ deleted: boolean; id: string }> {
+    const { data } = await apiClient.delete(`/api/scans/${id}`);
+    return data;
+  },
+
+  async getAnalytics(): Promise<AnalyticsResponse> {
+    const { data } = await apiClient.get('/api/analytics');
+    return data;
+  },
+
+  getHeatmapUrl(id: string, targetClass?: string): string {
+    const q = targetClass ? `?target_class=${encodeURIComponent(targetClass)}` : '';
+    return `${API_BASE_URL}/api/scans/${id}/heatmap${q}`;
+  },
+
+  getReportUrl(id: string): string {
+    return `${API_BASE_URL}/api/scans/${id}/report`;
+  },
+};

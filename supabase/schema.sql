@@ -1,0 +1,2 @@
+-- Canonical schema reference (mirrors supabase/migrations/0001_initial_schema.sql)
+-- Apply via Supabase CLI (`supabase db push`) or Supabase SQL Editor.

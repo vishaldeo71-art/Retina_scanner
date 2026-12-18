@@ -4,14 +4,24 @@
 .env.*.local
 !.env.example
 
+# Vercel
+.vercel
+
 # Dependencies & build outputs
 node_modules/
+frontend/node_modules/
+frontend/dist/
 dist/
 build/
-.next/
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
-venv/
+backend/.venv/
+backend/data/
+.pytest_cache/
+
+# Model Checkpoints
+ml/checkpoints/*.pth
+ml/checkpoints/*.pt

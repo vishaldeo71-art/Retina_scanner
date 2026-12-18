@@ -1,0 +1,505 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ChevronDown,
+  Download,
+  Eye,
+  FileDown,
+  FlaskConical,
+  History,
+  Maximize2,
+  PlusCircle,
+  Save,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { api } from '../services/api';
+import { DEMO_SCANS } from '../data/demoFixtures';
+import type { ScanRecord } from '../types';
+
+export function ResultsPage() {
+  const { id } = useParams<{ id: string }>();
+  const { getScanById, addScanRecord, backendOnline } = useApp();
+
+  const [scan, setScan] = useState<ScanRecord | null>(
+    (id ? getScanById(id) : undefined) || DEMO_SCANS[0]
+  );
+  const [viewMode, setViewMode] = useState<'overlay' | 'original' | 'compare'>(
+    'overlay'
+  );
+  const [sliderPct, setSliderPct] = useState(50);
+  const [heatmapOpacity, setHeatmapOpacity] = useState(0.65);
+  const [zoom, setZoom] = useState(1);
+  const [selectedClass, setSelectedClass] = useState<string>('');
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const lightboxRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    const local = getScanById(id);
+    if (local) {
+      setScan(local);
+      if (local.predictions.length > 0) {
+        setSelectedClass(local.predictions[0].code);
+      }
+      return;
+    }
+    if (backendOnline) {
+      api
+        .getScan(id)
+        .then((res) => {
+          setScan(res);
+          addScanRecord(res);
+          if (res.predictions.length > 0) {
+            setSelectedClass(res.predictions[0].code);
+          }
+        })
+        .catch(() => {
+          setScan(DEMO_SCANS[0]);
+        });
+    }
+  }, [id, getScanById, backendOnline, addScanRecord]);
+
+  if (!scan) {
+    return (
+      <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
+        Scan record not found.
+      </div>
+    );
+  }
+
+  const hasHeatmap = Boolean(scan.heatmap_url);
+
+  const handleDownloadHeatmap = () => {
+    if (!scan.heatmap_url) return;
+    const a = document.createElement('a');
+    a.href = scan.heatmap_url;
+    a.download = `${scan.id}_heatmap_${selectedClass || 'gradcam'}.png`;
+    a.click();
+  };
+
+  const handleDownloadPdf = () => {
+    if (backendOnline && !scan.is_demo) {
+      window.open(api.getReportUrl(scan.id), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    // Print-friendly PDF fallback in Demo / offline mode
+    window.print();
+  };
+
+  const handleSaveReport = () => {
+    addScanRecord(scan);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2200);
+  };
+
+  return (
+    <div className="space-y-6">
+      {scan.is_demo && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-accent)] bg-[#00D4C8]/10 px-4 py-3 text-xs text-[#00D4C8]">
+          <FlaskConical className="h-4 w-4 shrink-0" />
+          <span>
+            <strong>Demonstration Fixture (Simulated):</strong> These scores and
+            overlays are bundled sample fixtures for interface demonstration, not
+            real clinical inference.
+          </span>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* LEFT PANEL: Image & Explainability Heatmap */}
+        <div className="surface-card flex flex-col gap-4 p-5 lg:col-span-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('original')}
+                className={`rounded-lg px-2.5 py-1.5 font-medium ${
+                  viewMode === 'original'
+                    ? 'bg-[#00D4C8]/18 text-[#00D4C8]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                Original
+              </button>
+              <button
+                type="button"
+                disabled={!hasHeatmap}
+                onClick={() => setViewMode('overlay')}
+                className={`rounded-lg px-2.5 py-1.5 font-medium disabled:opacity-40 ${
+                  viewMode === 'overlay'
+                    ? 'bg-[#00D4C8]/18 text-[#00D4C8]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                Heatmap
+              </button>
+              <button
+                type="button"
+                disabled={!hasHeatmap}
+                onClick={() => setViewMode('compare')}
+                className={`rounded-lg px-2.5 py-1.5 font-medium disabled:opacity-40 ${
+                  viewMode === 'compare'
+                    ? 'bg-[#00D4C8]/18 text-[#00D4C8]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                Compare Slider
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(1, +(z - 0.25).toFixed(2)))}
+                aria-label="Zoom out"
+                className="rounded-lg border border-[var(--border-subtle)] p-1.5"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <span className="font-mono-tech min-w-[42px] text-center text-xs">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
+                aria-label="Zoom in"
+                className="rounded-lg border border-[var(--border-subtle)] p-1.5"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => lightboxRef.current?.showModal()}
+                aria-label="Fullscreen viewer"
+                className="rounded-lg border border-[var(--border-subtle)] p-1.5 hover:border-[var(--border-accent)]"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Image Viewport */}
+          <div className="relative flex h-[380px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[#05080f]">
+            <div
+              className="relative h-full w-full transition-transform duration-100"
+              style={{ transform: `scale(${zoom})` }}
+            >
+              <img
+                src={scan.image_url}
+                alt="Original retinal photograph"
+                className="h-full w-full object-contain"
+              />
+              {hasHeatmap && scan.heatmap_url && viewMode === 'overlay' && (
+                <img
+                  src={scan.heatmap_url}
+                  alt="AI attribution heatmap overlay"
+                  style={{ opacity: heatmapOpacity }}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain mix-blend-screen"
+                />
+              )}
+              {hasHeatmap && scan.heatmap_url && viewMode === 'compare' && (
+                <div
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                  style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
+                >
+                  <img
+                    src={scan.heatmap_url}
+                    alt="Heatmap comparison layer"
+                    style={{ opacity: heatmapOpacity }}
+                    className="h-full w-full object-contain mix-blend-screen"
+                  />
+                </div>
+              )}
+            </div>
+            {viewMode === 'compare' && hasHeatmap && (
+              <div
+                className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-[#00D4C8]"
+                style={{ left: `${sliderPct}%` }}
+              />
+            )}
+          </div>
+
+          {/* Controls */}
+          {hasHeatmap ? (
+            <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 text-xs">
+              {viewMode === 'compare' && (
+                <label className="flex items-center justify-between gap-4">
+                  <span className="text-[var(--text-secondary)]">Comparison Split</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={sliderPct}
+                    onChange={(e) => setSliderPct(Number(e.target.value))}
+                    className="w-44"
+                  />
+                </label>
+              )}
+
+              <label className="flex items-center justify-between gap-4">
+                <span className="text-[var(--text-secondary)]">
+                  Heatmap Opacity ({Math.round(heatmapOpacity * 100)}%)
+                </span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  value={heatmapOpacity}
+                  onChange={(e) => setHeatmapOpacity(Number(e.target.value))}
+                  className="w-44"
+                />
+              </label>
+
+              {scan.predictions.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-[var(--text-secondary)]">
+                    <span>Target Class:</span>
+                    <select
+                      value={selectedClass}
+                      onChange={(e) => setSelectedClass(e.target.value)}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                    >
+                      {scan.predictions.map((p) => (
+                        <option key={p.id} value={p.code}>
+                          {p.code} — {p.class_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDownloadHeatmap}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-xs hover:border-[var(--border-accent)]"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Heatmap
+                  </button>
+                </div>
+              )}
+
+              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                Attribution maps show approximate model influence for the selected
+                target class and do not establish clinical lesion locations.
+              </p>
+            </div>
+          ) : (
+            <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3 text-xs text-[var(--text-secondary)]">
+              Attribution heatmap is unavailable for this scan (quality rejected or
+              non-CNN/unloaded model).
+            </p>
+          )}
+        </div>
+
+        {/* RIGHT PANEL: Findings, Scores, Metadata, Actions */}
+        <div className="space-y-5 lg:col-span-6">
+          <div className="surface-card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-mono-tech text-xs text-[var(--text-secondary)]">
+                  SCAN ID: {scan.id}
+                </p>
+                <h2 className="font-display mt-1 text-xl font-bold">
+                  {scan.image_name}
+                </h2>
+              </div>
+              <span
+                className={`rounded-full px-3 py-1 font-mono-tech text-xs font-semibold ${
+                  scan.analysis_status === 'flagged_for_review'
+                    ? 'bg-[#F59E0B]/15 text-[#F59E0B]'
+                    : scan.analysis_status === 'recapture_required'
+                      ? 'bg-[#EF4444]/15 text-[#EF4444]'
+                      : 'bg-[#00D4C8]/15 text-[#00D4C8]'
+                }`}
+              >
+                {scan.analysis_status.replace(/_/g, ' ').toUpperCase()}
+              </span>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+              {scan.summary_statement}
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-4 text-xs sm:grid-cols-3">
+              <div>
+                <span className="text-[var(--text-secondary)]">Image Quality</span>
+                <p className="font-mono-tech mt-0.5 font-semibold uppercase">
+                  {scan.quality_status}
+                </p>
+              </div>
+              <div>
+                <span className="text-[var(--text-secondary)]">Model Version</span>
+                <p className="font-mono-tech mt-0.5 font-semibold">
+                  {scan.model_name}
+                </p>
+              </div>
+              <div>
+                <span className="text-[var(--text-secondary)]">Processing Time</span>
+                <p className="font-mono-tech mt-0.5 font-semibold">
+                  {scan.processing_time_ms} ms
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Multi-Label Predictions */}
+          <div className="surface-card p-5">
+            <h3 className="text-sm font-semibold">
+              Multi-Label Model Scores &amp; Decision Thresholds
+            </h3>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Scores represent uncalibrated model outputs relative to configured
+              screening thresholds, not confirmed disease probabilities.
+            </p>
+
+            {scan.predictions.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 p-4 text-xs text-[#EF4444]">
+                Image quality insufficient for reliable analysis or model
+                unavailable. No findings generated.
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {scan.predictions.map((pred) => {
+                  const pct = Math.round(pred.model_score * 100);
+                  const threshPct = Math.round(pred.threshold * 100);
+                  return (
+                    <details
+                      key={pred.id}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 [&_summary::-webkit-details-marker]:hidden"
+                    >
+                      <summary className="cursor-pointer list-none">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono-tech rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-semibold">
+                              {pred.code}
+                            </span>
+                            <span className="text-sm font-medium">
+                              {pred.class_name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`font-mono-tech text-xs font-semibold ${
+                                pred.flagged ? 'text-[#F59E0B]' : 'text-[#00D4C8]'
+                              }`}
+                            >
+                              {pred.model_score.toFixed(2)} / thr {pred.threshold.toFixed(2)}
+                            </span>
+                            <ChevronDown className="h-4 w-4 text-[var(--text-secondary)]" />
+                          </div>
+                        </div>
+                        <div className="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-primary)]">
+                          <div
+                            className={`h-full rounded-full ${
+                              pred.flagged ? 'bg-[#F59E0B]' : 'bg-[#00D4C8]'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                          <div
+                            className="absolute bottom-0 top-0 w-0.5 bg-[#F8FAFC]"
+                            style={{ left: `${threshPct}%` }}
+                            title={`Threshold ${pred.threshold}`}
+                          />
+                        </div>
+                      </summary>
+                      <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
+                        <p className="font-medium text-[var(--text-primary)]">
+                          {pred.interpretation}
+                        </p>
+                        <p className="mt-1">{pred.description}</p>
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Persistent Disclaimer */}
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/35 bg-[#F59E0B]/8 p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+            <span>
+              <strong>Research &amp; Screening-Support Disclaimer:</strong> These
+              outputs are for research and screening support only and require
+              review by a qualified eye-care professional. RetinaScan AI does not
+              diagnose disease or confirm that any individual is disease-free.
+            </span>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#00D4C8] px-4 py-2.5 text-xs font-semibold text-[#060B14] hover:opacity-90"
+            >
+              <FileDown className="h-4 w-4" />
+              Download PDF
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveReport}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-2.5 text-xs font-semibold hover:border-[var(--border-accent)]"
+            >
+              <Save className="h-4 w-4" />
+              {savedNotice ? 'Saved!' : 'Save Report'}
+            </button>
+            <Link
+              to="/dashboard/new-scan"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-2.5 text-xs font-semibold hover:border-[var(--border-accent)]"
+            >
+              <PlusCircle className="h-4 w-4" />
+              New Scan
+            </Link>
+            <Link
+              to="/dashboard/history"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-2.5 text-xs font-semibold hover:border-[var(--border-accent)]"
+            >
+              <History className="h-4 w-4" />
+              View History
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Native <dialog> Fullscreen Lightbox */}
+      <dialog ref={lightboxRef} aria-labelledby="lightbox-title" closedby="any">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4 text-[#00D4C8]" />
+            <h1 id="lightbox-title" className="text-sm font-semibold">
+              {scan.image_name} — Fullscreen Inspection
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => lightboxRef.current?.close()}
+            aria-label="Close fullscreen viewer"
+            className="rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="relative flex h-[70vh] w-[85vw] max-w-[680px] items-center justify-center bg-[#05080f] p-4">
+          <img
+            src={scan.image_url}
+            alt="Fullscreen retinal scan"
+            className="max-h-full max-w-full object-contain"
+          />
+          {hasHeatmap && scan.heatmap_url && viewMode !== 'original' && (
+            <img
+              src={scan.heatmap_url}
+              alt="Fullscreen attribution overlay"
+              style={{ opacity: heatmapOpacity }}
+              className="pointer-events-none absolute inset-4 m-auto max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] object-contain mix-blend-screen"
+            />
+          )}
+        </div>
+      </dialog>
+    </div>
+  );
+}
