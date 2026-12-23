@@ -121,3 +121,28 @@ def test_consent_history(monkeypatch):
     assert client.get("/api/analytics").json()["total_scans"] == 1
     assert client.delete(url).status_code == 200
     assert not rows
+
+
+def test_aptos_real_mode():
+    import pytest
+    from app.services.aptos_weights import ROOT
+    if not (ROOT / "fold5.onnx").exists():
+        pytest.skip("Run python app/services/aptos_weights.py to enable inference tests")
+    with TestClient(app) as api:
+        status = api.get("/api/model/status").json()
+        assert status["checkpoint_loaded"], status
+        assert status["supported_classes"] == ["DR"]
+        assert not status["gradcam_supported"]
+        scores = []
+        for size in (320, 448):
+            files = {"file": ("synthetic.png", _make_png_bytes(size, size), "image/png")}
+            scan = api.post("/api/scans", files=files, data={"mode": "real"}).json()
+            grade = scan["dr_grade"]
+            assert grade["grade"] in range(5)
+            assert not scan["is_demo"] and not scan["predictions"]
+            scores.append(grade["raw_score"])
+            assert api.get(f"/api/scans/{scan['id']}/report").content.startswith(b"%PDF")
+        assert scores[0] != scores[1]
+        assert api.post("/api/scans", files=files, data={"mode": "demo"}).json()["dr_grade"] is None
+        bad = {"file": ("bad.png", b"broken", "image/png")}
+        assert api.post("/api/scans", files=bad, data={"mode": "real"}).json()["dr_grade"] is None

@@ -40,6 +40,7 @@ DEFAULT_CLASS_DESCRIPTIONS: Dict[str, str] = {
 
 class ModelRegistry:
     def __init__(self) -> None:
+        self.grader = None
         self.checkpoint_loaded = False
         self.checkpoint_name: Optional[str] = None
         self.model: Any = None
@@ -50,6 +51,20 @@ class ModelRegistry:
         self.load_error: Optional[str] = None
 
     def load_startup_model(self) -> None:
+        if not settings.checkpoint_path.exists():
+            from app.services.aptos_weights import REV
+            try:
+                from app.services.aptos import Grader
+                self.grader = Grader()
+                self.class_names = ["DR"]
+                self.model_version = "aptos-" + REV[:10]
+                self.checkpoint_name = "EfficientNet-B0 ONNX x5"
+                self.checkpoint_loaded = True
+                self.load_error = None
+            except Exception as exc:
+                self.load_error = f"APTOS load failed: {type(exc).__name__}"
+                print(self.load_error, flush=True)
+            return
         if not TORCH_AVAILABLE:
             self.load_error = (
                 "PyTorch is not installed in the backend runtime. "
@@ -101,13 +116,13 @@ class ModelRegistry:
         return ModelStatusResponse(
             backend_status="online",
             inference_mode="real" if self.checkpoint_loaded else "demo",
-            active_model="EfficientNet-B0" if self.checkpoint_loaded else "Unavailable (Checkpoint Pending)",
+            active_model="APTOS DR x5" if self.grader else "EfficientNet-B0" if self.checkpoint_loaded else "Unavailable (Checkpoint Pending)",
             model_version=self.model_version,
             checkpoint_loaded=self.checkpoint_loaded,
             checkpoint_name=self.checkpoint_name,
             device=self.device,
             supported_classes=self.class_names or list(DEFAULT_CLASS_DESCRIPTIONS.keys()),
-            gradcam_supported=self.checkpoint_loaded,
+            gradcam_supported=self.checkpoint_loaded and self.grader is None,
             foundation_adapters=[
                 FoundationAdapterInfo(
                     name="RETFound (ViT-Large)",

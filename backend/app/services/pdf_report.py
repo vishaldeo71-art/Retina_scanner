@@ -98,10 +98,17 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
 
     y -= 0.15 * inch
     c.setFont("Helvetica-Bold", 12)
-    c.drawString(0.65 * inch, y, "2. Multi-Label Model Scores & Thresholds")
+    c.drawString(0.65 * inch, y, "2. Experimental diabetic retinopathy grade" if scan.dr_grade else "2. Model output")
     y -= 0.25 * inch
 
-    if not scan.predictions:
+    if scan.dr_grade:
+        grade = scan.dr_grade
+        c.setFont("Helvetica", 10)
+        c.drawString(46, y, f"Grade {grade.grade} / 4     Raw score {grade.raw_score:.3f}     Fold SD {grade.fold_spread:.3f}")
+        y -= 16
+        c.drawString(46, y, "Research only. The grade can miss disease. Do not use for diagnosis or treatment.")
+        y -= 16
+    elif not scan.predictions:
         c.setFont("Helvetica", 9.5)
         c.drawString(
             0.65 * inch,

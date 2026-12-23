@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,7 @@ from app.services.inference import load_evaluation_metrics, registry
 from app.services.pdf_report import generate_scan_pdf
 
 router = APIRouter()
+inference_lock = asyncio.Lock()
 
 async def _read_upload_bounded(file: UploadFile) -> bytes:
     data = await file.read()
@@ -145,7 +147,7 @@ async def create_scan(
         await store.save(record)
         return record
 
-    if not registry.checkpoint_loaded:
+    if mode == "demo" or not registry.checkpoint_loaded:
         record = ScanRecord(
             id=scan_id,
             created_at=now_iso,
@@ -161,11 +163,27 @@ async def create_scan(
             inference_mode="demo" if mode == "demo" else "real",
             is_demo=mode == "demo",
             consent_to_store=consent_to_store,
-            summary_statement=(
+            summary_statement="Demo upload: quality checks only. Choose Real Model for experimental grading." if mode == "demo" else (
                 "Model unavailable: retinascan_efficientnet_b0.pth is not loaded. "
                 "Quality heuristics completed without fabricating medical predictions."
             ),
             predictions=[],
+        )
+        await store.save(record)
+        return record
+
+    if registry.grader is not None:
+        # Serialize CPU inference on the small Render worker without blocking health checks.
+        from starlette.concurrency import run_in_threadpool
+        async with inference_lock:
+            grade, elapsed = await run_in_threadpool(registry.grader.predict, raw)
+        record = ScanRecord(
+            id=scan_id, created_at=now_iso, image_name=safe_name, image_url=image_data_url,
+            quality_status=quality.status, quality_metrics=quality, analysis_status="completed",
+            model_name="APTOS EfficientNet-B0 x5", model_version=registry.model_version,
+            processing_time_ms=elapsed, inference_mode="real", is_demo=False,
+            consent_to_store=consent_to_store, dr_grade=grade, predictions=[],
+            summary_statement="Experimental diabetic retinopathy grade only. This model can miss disease. Do not use it for diagnosis or care decisions.",
         )
         await store.save(record)
         return record

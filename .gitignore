@@ -25,3 +25,5 @@ backend/data/
 # Model Checkpoints
 ml/checkpoints/*.pth
 ml/checkpoints/*.pt
+
+backend/.weights/

@@ -39,7 +39,14 @@ class PredictionFinding(BaseModel):
     heatmap_url: Optional[str] = None
 
 
+class DRGrade(BaseModel):
+    grade: Literal[0, 1, 2, 3, 4]
+    raw_score: float
+    fold_spread: float
+
+
 class ScanRecord(BaseModel):
+    dr_grade: Optional[DRGrade] = None
     id: str
     created_at: str
     image_name: str
