@@ -15,10 +15,13 @@ import type { AnalyticsResponse } from '../types';
 
 export function AnalyticsPage() {
   const { mode, backendOnline } = useApp();
-  const [data, setData] = useState<AnalyticsResponse>(DEMO_ANALYTICS);
+  const [data, setData] = useState<AnalyticsResponse | null>(mode === 'demo' ? DEMO_ANALYTICS : null);
 
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (mode === 'demo' && !backendOnline) {
+    if (mode === 'real' && !backendOnline) return;
+    setFailed(false);
+    if (mode === 'demo') {
       setData(DEMO_ANALYTICS);
       return;
     }
@@ -26,9 +29,17 @@ export function AnalyticsPage() {
       .getAnalytics()
       .then(setData)
       .catch(() => {
-        if (mode === 'demo') setData(DEMO_ANALYTICS);
+        setFailed(true);
       });
   }, [mode, backendOnline]);
+
+  if (!data) return (
+    <div className="surface-card p-6" role="status">
+      {!backendOnline || failed
+        ? 'Your account data is unavailable. Retry later or select Demo to explore sample scans.'
+        : 'Loading account data…'}
+    </div>
+  );
 
   return (
     <div className="space-y-6">

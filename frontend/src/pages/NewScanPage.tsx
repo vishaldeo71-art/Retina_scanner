@@ -30,7 +30,10 @@ const PROCESSING_STAGES = [
   'Preparing report',
 ];
 
+import { useAuth } from '../contexts/AuthContext';
+
 export function NewScanPage() {
+  const { user } = useAuth();
   const { mode, backendOnline, modelStatus, addScanRecord } = useApp();
   const navigate = useNavigate();
 
@@ -426,14 +429,13 @@ export function NewScanPage() {
             <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[var(--text-secondary)]">
               <input
                 type="checkbox"
+                disabled={!user || mode === 'demo'}
                 checked={consentToStore}
                 onChange={(e) => setConsentToStore(e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border-subtle)]"
               />
               <span>
-                I explicitly consent to storing this retinal image in private
-                storage for scan history. Otherwise, temporary files are deleted
-                after analysis.
+                Save this image and result to my private account history. Requires sign-in and real mode. Unsaved results are temporarily cached for reports.
               </span>
             </label>
 

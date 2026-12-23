@@ -173,11 +173,11 @@ export function ScanHistoryPage() {
                   <tr key={scan.id} className="hover:bg-[var(--bg-secondary)]/40">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <img
+                        {scan.image_url && <img
                           src={scan.image_url}
                           alt={scan.image_name}
                           className="h-10 w-10 rounded-lg border border-[var(--border-subtle)] object-cover"
-                        />
+                        />}
                         <div>
                           <p className="font-medium">{scan.image_name}</p>
                           <p className="font-mono-tech text-[11px] text-[var(--text-secondary)]">
@@ -223,11 +223,7 @@ export function ScanHistoryPage() {
                           title="Download Report"
                           onClick={() => {
                             if (backendOnline && !scan.is_demo) {
-                              window.open(
-                                api.getReportUrl(scan.id),
-                                '_blank',
-                                'noopener,noreferrer'
-                              );
+                              void api.downloadReport(scan.id);
                             } else {
                               window.print();
                             }

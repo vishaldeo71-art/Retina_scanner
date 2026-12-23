@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useAuth } from './AuthContext';
 import { api } from '../services/api';
 import { DEMO_MODEL_STATUS, DEMO_SCANS } from '../data/demoFixtures';
 import type { AppMode, ModelStatusResponse, ScanRecord } from '../types';
@@ -19,10 +20,15 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setMode] = useState<AppMode>('demo');
+  const { user } = useAuth();
+  const [mode, setMode] = useState<AppMode>(user ? 'real' : 'demo');
+  return <DashboardState key={mode} mode={mode} setMode={setMode}>{children}</DashboardState>;
+}
+
+function DashboardState({ children, mode, setMode }: React.PropsWithChildren<Pick<AppContextValue, 'mode' | 'setMode'>>) {
   const [backendOnline, setBackendOnline] = useState(false);
   const [modelStatus, setModelStatus] = useState<ModelStatusResponse>(DEMO_MODEL_STATUS);
-  const [scans, setScans] = useState<ScanRecord[]>(DEMO_SCANS);
+  const [scans, setScans] = useState<ScanRecord[]>(mode === 'demo' ? DEMO_SCANS : []);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -36,19 +42,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshScans = useCallback(async () => {
-    if (mode === 'demo' && !backendOnline) {
-      setScans((prev) => (prev.length > 0 ? prev : DEMO_SCANS));
-      return;
-    }
+    if (mode === 'demo' || !backendOnline) return;
     try {
       const res = await api.getScans({ page: 1, page_size: 50 });
-      if (res.items.length > 0 || mode === 'real') {
-        setScans(res.items);
-      }
+      setScans(res.items.filter(scan => !scan.is_demo));
     } catch {
-      if (mode === 'demo') {
-        setScans((prev) => (prev.length > 0 ? prev : DEMO_SCANS));
-      }
+      // Preserve this account's current records if the API is unavailable.
     }
   }, [mode, backendOnline]);
 

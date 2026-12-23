@@ -1,3 +1,4 @@
+import { AppProvider } from '../contexts/AppContext';
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,5 +18,5 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/auth" replace />;
   }
 
-  return <>{children}</>;
+  return <AppProvider key={user?.id ?? 'guest'}>{children}</AppProvider>;
 }

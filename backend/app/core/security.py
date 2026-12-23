@@ -1,7 +1,7 @@
 import time
 from collections import defaultdict, deque
 from typing import Deque, Dict, Optional
-from fastapi import Header, HTTPException, Request, status
+from fastapi import Header, Response, HTTPException, Request, status
 import httpx
 from app.core.config import settings
 
@@ -22,37 +22,31 @@ async def enforce_rate_limit(request: Request) -> None:
     bucket.append(now)
 
 
-async def get_optional_user_id(
-    authorization: Optional[str] = Header(default=None),
-) -> str:
-    """
-    Verifies a Supabase Bearer JWT when configured and provided.
-    Falls back to 'guest-demo' when unauthenticated so Demonstration Mode
-    works without external credentials.
-    """
-    if not authorization or not authorization.lower().startswith("bearer "):
-        return "guest-demo"
+async def scan_store(request: Request, response: Response, authorization: Optional[str] = Header(None)):
+    from app.services.scan_store import ScanStore
+    from secrets import token_hex
+    from uuid import UUID
 
-    token = authorization.split(" ", 1)[1].strip()
+    response.headers["Cache-Control"] = "private, no-store"
+    if not authorization:
+        guest = request.cookies.get("retina_guest")
+        if not guest:
+            guest = token_hex(32)
+            response.set_cookie("retina_guest", guest, httponly=True, samesite="strict",
+                                secure=request.url.scheme == "https", max_age=900)
+        return ScanStore("guest:" + guest)
+
+    if not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "Bearer token required.")
     if not settings.supabase_url or not settings.supabase_publishable_key:
-        return "authenticated-local"
-
+        raise HTTPException(503, "Supabase is not configured.")
+    headers = {"Authorization": authorization, "apikey": settings.supabase_publishable_key}
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                f"{settings.supabase_url}/auth/v1/user",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "apikey": settings.supabase_publishable_key,
-                },
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                return str(data.get("id", "authenticated-user"))
-    except httpx.HTTPError:
-        pass
-
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired authentication token.",
-    )
+        async with httpx.AsyncClient(timeout=8) as client:
+            res = await client.get(settings.supabase_url.rstrip("/") + "/auth/v1/user", headers=headers)
+            if res.status_code in (401, 403):
+                raise HTTPException(401, "Invalid or expired session.")
+            res.raise_for_status()
+            return ScanStore(str(UUID(res.json()["id"])), headers)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Could not verify Supabase session.")

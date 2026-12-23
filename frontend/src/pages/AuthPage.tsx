@@ -37,11 +37,11 @@ export function AuthPage() {
 
     try {
       if (authMode === 'signin') {
-        const res = await signIn(email, password);
+        const res = await signIn(email.trim(), password);
         if (res.error) setError(res.error);
         else navigate('/dashboard');
       } else if (authMode === 'signup') {
-        const res = await signUp(email, password, displayName || 'Researcher');
+        const res = await signUp(email.trim(), password, displayName.trim() || email.trim().split('@')[0]);
         if (res.error) setError(res.error);
         else if (res.needsConfirmation)
           setNotice('Check your email to confirm your account before signing in.');

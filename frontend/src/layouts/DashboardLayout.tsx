@@ -47,7 +47,7 @@ export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { displayName, isGuestDemo, signOut } = useAuth();
+  const { user, displayName, isGuestDemo, signOut } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { mode, setMode, backendOnline, modelStatus } = useApp();
 
@@ -299,6 +299,11 @@ export function DashboardLayout() {
         )}
 
         <main className="flex-1 p-4 sm:p-6">
+          {user && (
+            <p className="mb-4 break-words text-sm text-[var(--text-secondary)]">
+              Signed in as <strong>{displayName}</strong> · {user.email}
+            </p>
+          )}
           <Outlet />
         </main>
       </div>

@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { display_name: displayName } },
+      options: { data: { display_name: displayName }, emailRedirectTo: window.location.origin + '/dashboard' },
     });
     if (error) return { error: error.message };
     return { error: null, needsConfirmation: !data.session };
@@ -147,7 +147,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const displayName =
-    (user?.user_metadata?.display_name as string | undefined) ||
+    [user?.user_metadata?.display_name, user?.user_metadata?.full_name, user?.user_metadata?.name]
+      .find(value => typeof value === 'string' && value.trim() && value.trim() !== 'Researcher')?.trim() ||
     user?.email?.split('@')[0] ||
     (isGuestDemo ? 'Guest Researcher (Demo)' : 'Guest');
 

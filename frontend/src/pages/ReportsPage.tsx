@@ -52,11 +52,7 @@ export function ReportsPage() {
                   type="button"
                   onClick={() => {
                     if (backendOnline && !scan.is_demo) {
-                      window.open(
-                        api.getReportUrl(scan.id),
-                        '_blank',
-                        'noopener,noreferrer'
-                      );
+                      void api.downloadReport(scan.id);
                     } else {
                       window.print();
                     }

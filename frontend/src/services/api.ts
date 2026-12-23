@@ -100,7 +100,19 @@ export const api = {
     return `${API_BASE_URL}/api/scans/${id}/heatmap${q}`;
   },
 
-  getReportUrl(id: string): string {
-    return `${API_BASE_URL}/api/scans/${id}/report`;
+  async downloadReport(id: string) {
+    try {
+      const { data } = await apiClient.get('/api/scans/' + encodeURIComponent(id) + '/report', {
+        responseType: 'blob',
+      });
+      if (data.type !== 'application/pdf') throw new Error('Invalid report');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(data);
+      link.download = 'retinascan_' + id + '.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch {
+      window.alert('Report unavailable. Check your session or retry later.');
+    }
   },
 };

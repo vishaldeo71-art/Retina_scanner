@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { api } from '../services/api';
-import { DEMO_SCANS } from '../data/demoFixtures';
 import type { ScanRecord } from '../types';
 
 export function ResultsPage() {
@@ -25,7 +24,7 @@ export function ResultsPage() {
   const { getScanById, addScanRecord, backendOnline } = useApp();
 
   const [scan, setScan] = useState<ScanRecord | null>(
-    (id ? getScanById(id) : undefined) || DEMO_SCANS[0]
+    (id ? getScanById(id) : undefined) || null
   );
   const [viewMode, setViewMode] = useState<'overlay' | 'original' | 'compare'>(
     'overlay'
@@ -41,7 +40,7 @@ export function ResultsPage() {
   useEffect(() => {
     if (!id) return;
     const local = getScanById(id);
-    if (local) {
+    if (local?.image_url) {
       setScan(local);
       if (local.predictions.length > 0) {
         setSelectedClass(local.predictions[0].code);
@@ -49,9 +48,11 @@ export function ResultsPage() {
       return;
     }
     if (backendOnline) {
+      let active = true;
       api
         .getScan(id)
         .then((res) => {
+          if (!active) return;
           setScan(res);
           addScanRecord(res);
           if (res.predictions.length > 0) {
@@ -59,8 +60,9 @@ export function ResultsPage() {
           }
         })
         .catch(() => {
-          setScan(DEMO_SCANS[0]);
+          if (active) setScan(null);
         });
+      return () => { active = false; };
     }
   }, [id, getScanById, backendOnline, addScanRecord]);
 
@@ -84,7 +86,7 @@ export function ResultsPage() {
 
   const handleDownloadPdf = () => {
     if (backendOnline && !scan.is_demo) {
-      window.open(api.getReportUrl(scan.id), '_blank', 'noopener,noreferrer');
+      void api.downloadReport(scan.id);
       return;
     }
     // Print-friendly PDF fallback in Demo / offline mode

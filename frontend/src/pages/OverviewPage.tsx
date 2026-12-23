@@ -32,12 +32,15 @@ const QUALITY_COLORS = ['#00D4C8', '#F59E0B', '#EF4444'];
 
 export function OverviewPage() {
   const { mode, backendOnline, scans } = useApp();
-  const [analytics, setAnalytics] = useState<AnalyticsResponse>(DEMO_ANALYTICS);
+  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(mode === 'demo' ? DEMO_ANALYTICS : null);
 
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (mode === 'real' && !backendOnline) return;
+    setFailed(false);
     let active = true;
     const load = async () => {
-      if (mode === 'demo' && !backendOnline) {
+      if (mode === 'demo') {
         setAnalytics({
           ...DEMO_ANALYTICS,
           recent_scans: scans.slice(0, 5),
@@ -48,12 +51,7 @@ export function OverviewPage() {
         const res = await api.getAnalytics();
         if (active) setAnalytics(res);
       } catch {
-        if (active && mode === 'demo') {
-          setAnalytics({
-            ...DEMO_ANALYTICS,
-            recent_scans: scans.slice(0, 5),
-          });
-        }
+        if (active) setFailed(true);
       }
     };
     load();
@@ -61,6 +59,14 @@ export function OverviewPage() {
       active = false;
     };
   }, [mode, backendOnline, scans]);
+
+  if (!analytics) return (
+    <div className="surface-card p-6" role="status">
+      {!backendOnline || failed
+        ? 'Your account data is unavailable. Retry later or select Demo to explore sample scans.'
+        : 'Loading account data…'}
+    </div>
+  );
 
   const cards = [
     {

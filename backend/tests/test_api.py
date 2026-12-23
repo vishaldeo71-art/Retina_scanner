@@ -76,3 +76,48 @@ def test_scan_lifecycle_pdf_and_delete():
 
     get_after_del = client.get(f"/api/scans/{scan_id}")
     assert get_after_del.status_code == 404
+
+
+def test_guest_isolation_and_consent():
+    guest = TestClient(app)
+    files = {"file": ("test.png", _make_png_bytes(), "image/png")}
+    assert guest.post("/api/scans", data={"consent_to_store": "true"}, files=files).status_code == 400
+    result = guest.post("/api/scans", files=files).json()
+    url = "/api/scans/" + result["id"]
+    assert guest.get(url).status_code == 200
+    assert TestClient(app).get(url).status_code == 404
+    assert guest.get("/api/scans").json()["total"] == 0
+
+
+def test_consent_history(monkeypatch):
+    from app.core.security import scan_store
+    from app.services.scan_store import ScanStore
+    from uuid import uuid4
+
+    owner = str(uuid4())
+    rows = []
+
+    async def request(self, method, table="scans", **kwargs):
+        if table == "profiles":
+            assert kwargs["json"]["id"] == owner
+        elif method == "POST":
+            assert kwargs["json"]["user_id"] == owner
+            rows.append(kwargs["json"])
+        else:
+            assert kwargs["params"]["user_id"] == "eq." + owner
+            if method == "DELETE":
+                return [rows.pop()]
+            return rows
+
+    monkeypatch.setattr(ScanStore, "request", request)
+    monkeypatch.setitem(app.dependency_overrides, scan_store, lambda: ScanStore(owner, {"apikey": "test"}))
+    files = {"file": ("test.png", _make_png_bytes(), "image/png")}
+    client.post("/api/scans", files=files)
+    assert not rows
+    saved = client.post("/api/scans", files=files, data={"consent_to_store": "true"}).json()
+    url = "/api/scans/" + saved["id"]
+    assert client.get("/api/scans").json()["items"][0]["image_url"] == ""
+    assert client.get(url).json()["image_url"] == saved["image_url"]
+    assert client.get("/api/analytics").json()["total_scans"] == 1
+    assert client.delete(url).status_code == 200
+    assert not rows

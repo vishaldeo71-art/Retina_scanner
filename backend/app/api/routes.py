@@ -16,7 +16,7 @@ from fastapi import (
     status,
 )
 from app.core.config import settings
-from app.core.security import enforce_rate_limit, get_optional_user_id
+from app.core.security import enforce_rate_limit, scan_store
 from app.schemas.scan import (
     AnalyticsResponse,
     ModelMetricsResponse,
@@ -30,14 +30,6 @@ from app.services.inference import load_evaluation_metrics, registry
 from app.services.pdf_report import generate_scan_pdf
 
 router = APIRouter()
-
-# In-memory user-scoped store (paired with optional consented file storage)
-_SCANS_BY_USER: Dict[str, Dict[str, ScanRecord]] = {}
-
-
-def _user_bucket(user_id: str) -> Dict[str, ScanRecord]:
-    return _SCANS_BY_USER.setdefault(user_id, {})
-
 
 async def _read_upload_bounded(file: UploadFile) -> bytes:
     data = await file.read()
@@ -93,11 +85,13 @@ async def create_scan(
     mode: str = Form("real"),
     consent_to_store: bool = Form(False),
     model_track: str = Form("efficientnet_b0"),
-    user_id: str = Depends(get_optional_user_id),
+    store = Depends(scan_store),
 ):
+    if consent_to_store and (not store.headers or mode != "real"):
+        raise HTTPException(400, "Storage requires a signed-in account and real mode.")
     raw = await _read_upload_bounded(file)
     quality = validate_retinal_image(raw)
-    scan_id = f"scan-{uuid4().hex[:10]}"
+    scan_id = str(uuid4())
     now_iso = datetime.now(timezone.utc).isoformat()
     safe_name = Path(file.filename or "retinal_upload.png").name
 
@@ -105,13 +99,6 @@ async def create_scan(
         f"data:image/{quality.format.lower() if quality.format in ('JPEG', 'PNG') else 'png'};base64,"
         + base64.b64encode(raw).decode("ascii")
     )
-
-    stored_file_path: Optional[Path] = None
-    if consent_to_store and quality.status != "rejected":
-        user_dir = settings.storage_dir / user_id
-        user_dir.mkdir(parents=True, exist_ok=True)
-        stored_file_path = user_dir / f"{scan_id}_{safe_name}"
-        stored_file_path.write_bytes(raw)
 
     if quality.status == "rejected":
         record = ScanRecord(
@@ -132,7 +119,7 @@ async def create_scan(
             summary_statement="Image quality insufficient for reliable analysis. Please recapture and upload another photograph.",
             predictions=[],
         )
-        _user_bucket(user_id)[scan_id] = record
+        await store.save(record)
         return record
 
     # Real inference vs unavailable checkpoint
@@ -155,7 +142,7 @@ async def create_scan(
             summary_statement=f"Model unavailable: {model_track} weights are not loaded. Configure a verified checkpoint to run inference.",
             predictions=[],
         )
-        _user_bucket(user_id)[scan_id] = record
+        await store.save(record)
         return record
 
     if not registry.checkpoint_loaded:
@@ -180,7 +167,7 @@ async def create_scan(
             ),
             predictions=[],
         )
-        _user_bucket(user_id)[scan_id] = record
+        await store.save(record)
         return record
 
     findings, heatmap_url, elapsed_ms = registry.run_real_inference(raw, scan_id)
@@ -207,7 +194,7 @@ async def create_scan(
         ),
         predictions=findings,
     )
-    _user_bucket(user_id)[scan_id] = record
+    await store.save(record)
     return record
 
 
@@ -218,9 +205,9 @@ async def list_scans(
     quality: Optional[str] = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    user_id: str = Depends(get_optional_user_id),
+    store = Depends(scan_store),
 ):
-    items = list(_user_bucket(user_id).values())
+    items = await store.history()
     if search:
         q = search.lower()
         items = [s for s in items if q in s.id.lower() or q in s.image_name.lower()]
@@ -239,16 +226,16 @@ async def list_scans(
 
 
 @router.get("/api/scans/{scan_id}", response_model=ScanRecord)
-async def get_scan(scan_id: str, user_id: str = Depends(get_optional_user_id)):
-    record = _user_bucket(user_id).get(scan_id)
+async def get_scan(scan_id: str, store = Depends(scan_store)):
+    record = await store.get(scan_id)
     if not record:
         raise HTTPException(status_code=404, detail="Scan not found.")
     return record
 
 
 @router.get("/api/scans/{scan_id}/status")
-async def get_scan_status(scan_id: str, user_id: str = Depends(get_optional_user_id)):
-    record = _user_bucket(user_id).get(scan_id)
+async def get_scan_status(scan_id: str, store = Depends(scan_store)):
+    record = await store.get(scan_id)
     if not record:
         raise HTTPException(status_code=404, detail="Scan not found.")
     return {
@@ -259,8 +246,8 @@ async def get_scan_status(scan_id: str, user_id: str = Depends(get_optional_user
 
 
 @router.get("/api/scans/{scan_id}/heatmap")
-async def get_scan_heatmap(scan_id: str, user_id: str = Depends(get_optional_user_id)):
-    record = _user_bucket(user_id).get(scan_id)
+async def get_scan_heatmap(scan_id: str, store = Depends(scan_store)):
+    record = await store.get(scan_id)
     if not record or not record.heatmap_url:
         raise HTTPException(status_code=404, detail="Heatmap unavailable for this scan.")
     _, b64 = record.heatmap_url.split(",", 1)
@@ -268,8 +255,8 @@ async def get_scan_heatmap(scan_id: str, user_id: str = Depends(get_optional_use
 
 
 @router.get("/api/scans/{scan_id}/report")
-async def get_scan_report(scan_id: str, user_id: str = Depends(get_optional_user_id)):
-    record = _user_bucket(user_id).get(scan_id)
+async def get_scan_report(scan_id: str, store = Depends(scan_store)):
+    record = await store.get(scan_id)
     if not record:
         raise HTTPException(status_code=404, detail="Scan not found.")
     pdf_bytes = generate_scan_pdf(record)
@@ -283,22 +270,14 @@ async def get_scan_report(scan_id: str, user_id: str = Depends(get_optional_user
 
 
 @router.delete("/api/scans/{scan_id}")
-async def delete_scan(scan_id: str, user_id: str = Depends(get_optional_user_id)):
-    bucket = _user_bucket(user_id)
-    if scan_id not in bucket:
-        raise HTTPException(status_code=404, detail="Scan not found.")
-    del bucket[scan_id]
-
-    user_dir = settings.storage_dir / user_id
-    if user_dir.exists():
-        for f in user_dir.glob(f"{scan_id}_*"):
-            f.unlink(missing_ok=True)
+async def delete_scan(scan_id: str, store = Depends(scan_store)):
+    await store.delete(scan_id)
     return {"deleted": True, "id": scan_id}
 
 
 @router.get("/api/analytics", response_model=AnalyticsResponse)
-async def get_analytics(user_id: str = Depends(get_optional_user_id)):
-    items: List[ScanRecord] = list(_user_bucket(user_id).values())
+async def get_analytics(store = Depends(scan_store)):
+    items: List[ScanRecord] = await store.history()
     total = len(items)
     completed = sum(1 for s in items if s.analysis_status in ("completed", "flagged_for_review"))
     flagged = sum(1 for s in items if s.analysis_status == "flagged_for_review")
@@ -314,7 +293,7 @@ async def get_analytics(user_id: str = Depends(get_optional_user_id)):
                 findings_counts[p.code] = findings_counts.get(p.code, 0) + 1
 
     return AnalyticsResponse(
-        is_demo=not registry.checkpoint_loaded,
+        is_demo=False,
         total_scans=total,
         completed_analyses=completed,
         flagged_for_review=flagged,
