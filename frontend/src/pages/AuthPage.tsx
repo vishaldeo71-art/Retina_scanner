@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, FlaskConical, Mail } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -16,12 +16,22 @@ export function AuthPage() {
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [emailLimited, setEmailLimited] = useState(false);
+  const sendingEmail = authMode === 'signup' || authMode === 'forgot';
+  const blocked = sendingEmail && emailLimited;
+
+  useEffect(() => {
+    if (!emailLimited) return;
+    const timer = window.setTimeout(() => setEmailLimited(false), 60000);
+    return () => window.clearTimeout(timer);
+  }, [emailLimited]);
   const [submitting, setSubmitting] = useState(false);
 
   const {
     isSupabaseReady,
     signIn,
     signUp,
+
     signInWithGoogle,
     sendPasswordReset,
     updatePassword,
@@ -29,8 +39,15 @@ export function AuthPage() {
   } = useAuth();
   const navigate = useNavigate();
 
+  const changeMode = (mode: AuthMode) => {
+    setError(null);
+    setNotice(null);
+    setAuthMode(mode);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting || blocked) return;
     setError(null);
     setNotice(null);
     setSubmitting(true);
@@ -38,25 +55,38 @@ export function AuthPage() {
     try {
       if (authMode === 'signin') {
         const res = await signIn(email.trim(), password);
-        if (res.error) setError(res.error);
+        if (res.error) throw new Error(res.error);
         else navigate('/dashboard');
       } else if (authMode === 'signup') {
         const res = await signUp(email.trim(), password, displayName.trim() || email.trim().split('@')[0]);
-        if (res.error) setError(res.error);
-        else if (res.needsConfirmation)
-          setNotice('Check your email to confirm your account before signing in.');
+        if (res.error) throw new Error(res.error);
+        else if (res.needsConfirmation) {
+          setAuthMode('signin');
+          setNotice('Check your inbox and spam for a confirmation link. If you already confirmed this email, sign in below.');
+        }
         else navigate('/dashboard');
       } else if (authMode === 'forgot') {
         const res = await sendPasswordReset(email);
-        if (res.error) setError(res.error);
-        else setNotice('Password reset instructions sent if an account exists.');
+        if (res.error) throw new Error(res.error);
+        else {
+          setAuthMode('signin');
+          setNotice('Check your inbox and spam for reset instructions if an account exists.');
+        }
       } else if (authMode === 'reset') {
         const res = await updatePassword(password);
-        if (res.error) setError(res.error);
+        if (res.error) throw new Error(res.error);
         else {
           setNotice('Password updated. Redirecting to dashboard...');
           setTimeout(() => navigate('/dashboard'), 900);
         }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to reach the sign-in service.';
+      if (/email rate limit exceeded/i.test(message)) {
+        setEmailLimited(true);
+        setError('The site has reached its email limit. Check your inbox and spam for an earlier link. If your email is confirmed, sign in with your password. Otherwise, try again in about an hour.');
+      } else {
+        setError(message);
       }
     } finally {
       setSubmitting(false);
@@ -176,10 +206,10 @@ export function AuthPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || blocked}
               className="w-full rounded-xl bg-[#00D4C8] py-2.5 text-sm font-semibold text-[#060B14] transition-opacity hover:opacity-90 disabled:opacity-60"
             >
-              {submitting
+              {blocked ? 'Email temporarily limited' : submitting
                 ? 'Processing...'
                 : authMode === 'signin'
                   ? 'Sign In'
@@ -191,7 +221,7 @@ export function AuthPage() {
             </button>
           </form>
 
-          {isSupabaseReady && authMode === 'signin' && (
+          {isSupabaseReady && import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true' && authMode === 'signin' && (
             <button
               type="button"
               onClick={async () => {
@@ -210,14 +240,14 @@ export function AuthPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => setAuthMode('signup')}
+                  onClick={() => changeMode('signup')}
                   className="hover:text-[var(--text-primary)]"
                 >
                   Create an account
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuthMode('forgot')}
+                  onClick={() => changeMode('forgot')}
                   className="hover:text-[var(--text-primary)]"
                 >
                   Forgot password?
@@ -226,7 +256,7 @@ export function AuthPage() {
             ) : (
               <button
                 type="button"
-                onClick={() => setAuthMode('signin')}
+                onClick={() => changeMode('signin')}
                 className="hover:text-[var(--text-primary)]"
               >
                 Back to sign in
