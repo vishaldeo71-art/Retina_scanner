@@ -1,9 +1,6 @@
 """Pinned MIT-licensed model: https://huggingface.co/senanurcetin/aptos-retinopathy-grader"""
 import hashlib
-import os
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from urllib.request import urlopen
 
 REV = "4b41fce128ba2db9f0db52682818813a8af23c3e"
 ROOT = Path(__file__).resolve().parents[2] / ".weights"
@@ -25,18 +22,7 @@ def verified_models():
                 if hashlib.file_digest(f, "sha256").hexdigest() == expected:
                     yield path
                     continue
-        url = f"https://huggingface.co/senanurcetin/aptos-retinopathy-grader/resolve/{REV}/{path.name}"
-        with urlopen(url, timeout=45) as response, NamedTemporaryFile(dir=ROOT, delete=False) as dest:
-            temp = Path(dest.name)
-            digest = hashlib.sha256()
-            while block := response.read(262144):
-                digest.update(block)
-                dest.write(block)
-        if digest.hexdigest() != expected:
-            temp.unlink()
-            raise ValueError(f"Invalid checksum for {path.name}")
-        os.replace(temp, path)
-        yield path
+        raise ValueError(f"Missing or invalid pinned model: {path.name}")
 
 
 if __name__ == "__main__":
