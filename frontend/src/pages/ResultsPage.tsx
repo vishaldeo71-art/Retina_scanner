@@ -291,8 +291,7 @@ export function ResultsPage() {
             </div>
           ) : (
             <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3 text-xs text-[var(--text-secondary)]">
-              Attribution heatmap is unavailable for this scan (quality rejected or
-              non-CNN/unloaded model).
+              {scan.dr_grade ? 'This ensemble outputs a grade only. It does not locate lesions.' : 'No attribution heatmap is available for this scan.'}
             </p>
           )}
         </div>
@@ -366,7 +365,26 @@ export function ResultsPage() {
             </section>
           )}
 
-          {/* Multi-Label Predictions */}
+          {scan.dr_grade ? (
+            <section className="surface-card space-y-3 p-5">
+              <h3 className="text-sm font-semibold">Diabetic retinopathy · Research output</h3>
+              <p className="font-display text-2xl font-semibold">
+                Model grade {scan.dr_grade.grade} of 4
+              </p>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div><dt>Mean model score</dt><dd>{scan.dr_grade.raw_score.toFixed(3)}</dd></div>
+                <div><dt>Standard deviation</dt><dd>{scan.dr_grade.fold_spread.toFixed(3)}</dd></div>
+              </dl>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Five models scored the photo. Their mean determines the grade. The standard deviation
+                measures disagreement, not diagnostic confidence. Even grade 0 cannot rule out disease.
+                The ensemble can underestimate severity on unfamiliar cameras and images.
+              </p>
+              <a className="text-xs underline" href="https://huggingface.co/senanurcetin/aptos-retinopathy-grader" target="_blank" rel="noreferrer">
+                APTOS model source and limitations
+              </a>
+            </section>
+          ) : (
           <div className="surface-card p-5">
             <h3 className="text-sm font-semibold">
               Multi-Label Model Scores &amp; Decision Thresholds
@@ -438,6 +456,8 @@ export function ResultsPage() {
               </div>
             )}
           </div>
+
+          )}
 
           {/* Persistent Disclaimer */}
           <div className="flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/35 bg-[#F59E0B]/8 p-4 text-xs leading-relaxed text-[var(--text-secondary)]">

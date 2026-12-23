@@ -26,7 +26,7 @@ const PROCESSING_STAGES = [
   'Validating image quality',
   'Preprocessing image',
   'Running neural network',
-  'Generating explanation',
+  'Combining five model outputs',
   'Preparing report',
 ];
 
@@ -42,9 +42,7 @@ export function NewScanPage() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [consentToStore, setConsentToStore] = useState(false);
-  const [modelTrack, setModelTrack] = useState<'efficientnet_b0' | 'retfound' | 'dinov3'>(
-    'efficientnet_b0'
-  );
+  const grading = mode === 'real' && modelStatus.checkpoint_loaded;
   const [quality, setQuality] = useState<QualityMetrics | null>(null);
   const [validating, setValidating] = useState(false);
   const [processingStage, setProcessingStage] = useState<number>(-1);
@@ -128,7 +126,7 @@ export function NewScanPage() {
       const result = await api.createScan(file, {
         mode,
         consentToStore,
-        modelTrack,
+        modelTrack: 'efficientnet_b0',
       });
 
       setProcessingStage(5);
@@ -163,14 +161,14 @@ export function NewScanPage() {
           </h2>
         </div>
 
-        <button
+        {mode === 'demo' && <button
           type="button"
           onClick={handleLoadDemoSample}
           className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-accent)] bg-[#00D4C8]/10 px-4 py-2 text-xs font-semibold text-[#00D4C8] hover:bg-[#00D4C8]/18"
         >
           <FlaskConical className="h-4 w-4" />
           Load Sample Demo Scan
-        </button>
+        </button>}
       </div>
 
       {error && (
@@ -347,32 +345,14 @@ export function NewScanPage() {
 
           <div className="surface-card space-y-4 p-5">
             <div>
-              <label
-                htmlFor="model-track"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]"
-              >
-                Model Architecture Track
-              </label>
-              <select
-                id="model-track"
-                value={modelTrack}
-                onChange={(e) =>
-                  setModelTrack(
-                    e.target.value as 'efficientnet_b0' | 'retfound' | 'dinov3'
-                  )
-                }
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-sm outline-none focus:border-[#00D4C8]"
-              >
-                <option value="efficientnet_b0">
-                  Track A: EfficientNet-B0 (Grad-CAM supported)
-                </option>
-                <option value="retfound">
-                  Track B: RETFound Adapter (ViT-L)
-                </option>
-                <option value="dinov3">
-                  Track B: DINOv3 Adapter (ViT)
-                </option>
-              </select>
+              <h3 className="text-sm font-semibold">
+                {mode === 'demo' ? 'Demo uploads check image quality only' : 'Diabetic retinopathy grading'}
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                {mode === 'demo'
+                  ? 'Select Real Model before uploading to run the research model.'
+                  : 'Use an unedited colour fundus photo without labels or text. The five-model APTOS ensemble grades one condition only. It cannot verify that a photo shows a retina and can miss disease. Research use only.'}
+              </p>
               {backendOnline && !modelStatus.checkpoint_loaded && (
                 <p className="mt-1.5 text-[11px] text-[#F59E0B]">
                   Image quality checks are available. Disease predictions require trained model weights, which are currently unavailable.
@@ -399,11 +379,11 @@ export function NewScanPage() {
               onClick={handleStartAnalysis}
               className="w-full rounded-xl bg-[#00D4C8] py-3 text-sm font-semibold text-[#060B14] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {processingStage >= 0 ? 'Processing...' : !backendOnline ? 'Waiting for server' : validating ? 'Checking image...' : modelStatus.checkpoint_loaded ? 'Start Analysis' : 'View Quality Report'}
+              {processingStage >= 0 ? 'Processing...' : !backendOnline ? 'Waiting for server' : validating ? 'Checking image...' : grading ? 'Run Research Model' : 'View Quality Report'}
             </button>
           </div>
 
-          {processingStage >= 0 && modelStatus.checkpoint_loaded && (
+          {processingStage >= 0 && grading && (
             <div className="surface-card p-5">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Pipeline Progress

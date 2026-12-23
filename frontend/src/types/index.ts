@@ -39,6 +39,7 @@ export interface PredictionFinding {
 }
 
 export interface ScanRecord {
+  dr_grade?: { grade: number; raw_score: number; fold_spread: number } | null;
   id: string;
   created_at: string;
   image_name: string;
