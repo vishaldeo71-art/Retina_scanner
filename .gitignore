@@ -28,5 +28,6 @@ ml/checkpoints/*.pt
 
 backend/.weights/*
 !backend/.weights/fold[1-5].onnx
+!backend/.weights/odir.onnx
 !backend/.weights/LICENSE
 !backend/.weights/README.md

@@ -54,6 +54,7 @@ class ScanRecord(BaseModel):
     heatmap_url: Optional[str] = None
     quality_status: QualityStatus
     quality_metrics: QualityMetrics
+    right_quality_metrics: Optional[QualityMetrics] = None
     analysis_status: AnalysisStatus
     model_name: str
     model_version: str

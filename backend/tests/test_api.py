@@ -146,3 +146,24 @@ def test_aptos_real_mode():
         assert api.post("/api/scans", files=files, data={"mode": "demo"}).json()["dr_grade"] is None
         bad = {"file": ("bad.png", b"broken", "image/png")}
         assert api.post("/api/scans", files=bad, data={"mode": "real"}).json()["dr_grade"] is None
+
+
+def test_paired_research_report():
+    pair = {"left": ("left.png", _make_png_bytes(), "image/png"),
+            "right": ("right.png", _make_png_bytes(448, 448), "image/png")}
+    path = "/api/scans/paired"
+    assert client.post(path, files={"left": pair["left"]}).status_code == 422
+    assert client.post(path, files={**pair, "right": pair["left"]}).status_code == 422
+    assert client.post(path, files=pair, data={"consent_to_store":"true"}).status_code == 401
+    response = client.post(path, files=pair)
+    assert response.status_code == 200, response.text[:160]
+    scan = response.json()
+    assert scan["right_quality_metrics"]["width"] == 448
+    assert not scan["dr_grade"] and not scan["is_demo"]
+    assert [p["code"] for p in scan["predictions"]] == ["DR","G","C","AMD","H","M"]
+    for finding in scan["predictions"]:
+        assert finding["flagged"] == (finding["model_score"] >= finding["threshold"])
+    url = "/api/scans/" + scan["id"]
+    assert TestClient(app).get(url).status_code == 404
+    assert client.get(url + "/report").content.startswith(b"%PDF")
+    assert client.delete(url).status_code == 200

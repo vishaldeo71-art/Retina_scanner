@@ -216,6 +216,23 @@ async def create_scan(
     return record
 
 
+@router.post("/api/scans/paired", response_model=ScanRecord, dependencies=[Depends(enforce_rate_limit)])
+async def paired_scan(left: UploadFile, right: UploadFile, consent_to_store: bool = Form(False),
+                      store=Depends(scan_store)):
+    from starlette.concurrency import run_in_threadpool
+    from app.services.odir import classify
+    if consent_to_store and not store.headers:
+        raise HTTPException(401, "Sign in to save a paired report.")
+    async with inference_lock:
+        a, b = await _read_upload_bounded(left), await _read_upload_bounded(right)
+        try:
+            record = await run_in_threadpool(classify, a, b, consent_to_store, datetime.now(timezone.utc).isoformat())
+        except (ValueError, OSError) as error:
+            raise HTTPException(422, str(error) if isinstance(error, ValueError) else "Cannot process this pair.") from error
+    await store.save(record)
+    return record
+
+
 @router.get("/api/scans", response_model=ScanListResponse)
 async def list_scans(
     search: Optional[str] = Query(default=None),

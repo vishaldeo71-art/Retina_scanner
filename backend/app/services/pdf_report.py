@@ -101,6 +101,13 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
     c.drawString(0.65 * inch, y, "2. Experimental diabetic retinopathy grade" if scan.dr_grade else "2. Model output")
     y -= 0.25 * inch
 
+    if scan.right_quality_metrics:
+        c.setFont("Helvetica", 9)
+        right = scan.right_quality_metrics
+        c.drawString(46, y, f"Preview order: left, right. Right photo: {right.width}x{right.height}. Scores apply to the pair.")
+        y -= 14
+        c.drawString(46, y, "Uncalibrated scores, not disease probabilities. Hypertensive retinopathy performance was weak.")
+        y -= 14
     if scan.dr_grade:
         grade = scan.dr_grade
         c.setFont("Helvetica", 10)
@@ -119,15 +126,15 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
     else:
         c.setFont("Helvetica-Bold", 9)
         c.drawString(0.65 * inch, y, "Class")
-        c.drawString(2.9 * inch, y, "Score")
-        c.drawString(3.7 * inch, y, "Threshold")
+        c.drawString(3.1 * inch, y, "Score")
+        c.drawString(3.8 * inch, y, "Threshold")
         c.drawString(4.6 * inch, y, "Screening Note")
         y -= 0.18 * inch
         c.setFont("Helvetica", 9)
         for p in scan.predictions:
-            c.drawString(0.65 * inch, y, f"{p.code} - {p.class_name[:28]}")
-            c.drawString(2.9 * inch, y, f"{p.model_score:.3f}")
-            c.drawString(3.7 * inch, y, f"{p.threshold:.2f}")
+            c.drawString(0.65 * inch, y, p.class_name)
+            c.drawString(3.1 * inch, y, f"{p.model_score:.3f}")
+            c.drawString(3.8 * inch, y, f"{p.threshold:.2f}")
             c.drawString(
                 4.6 * inch,
                 y,
