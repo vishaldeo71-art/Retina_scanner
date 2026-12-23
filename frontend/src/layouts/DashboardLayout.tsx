@@ -49,7 +49,7 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const { user, displayName, isGuestDemo, signOut } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { mode, setMode, backendOnline, modelStatus } = useApp();
+  const { mode, setMode, backendOnline, connecting, modelStatus } = useApp();
 
   const pageTitle =
     routeTitles[location.pathname] ||
@@ -241,7 +241,7 @@ export function DashboardLayout() {
                 }`}
               />
               <span className="text-[var(--text-secondary)]">
-                API: {backendOnline ? 'Online' : 'Offline (Demo)'}
+                API: {backendOnline ? 'Online' : connecting ? 'Connecting...' : 'Offline'}
               </span>
             </div>
 

@@ -34,7 +34,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 export function NewScanPage() {
   const { user } = useAuth();
-  const { mode, backendOnline, modelStatus, addScanRecord } = useApp();
+  const { mode, backendOnline, connecting, refreshStatus, modelStatus, addScanRecord } = useApp();
   const navigate = useNavigate();
 
   const [file, setFile] = useState<File | null>(null);
@@ -56,77 +56,25 @@ export function NewScanPage() {
     };
   }, [previewUrl]);
 
-  const runValidation = useCallback(
-    async (selected: File) => {
-      setValidating(true);
-      setError(null);
-      setQuality(null);
-
-      if (backendOnline) {
-        try {
-          const res = await api.validateImage(selected);
-          setQuality(res);
-          setValidating(false);
-          return;
-        } catch (err: unknown) {
-          const msg =
-            err instanceof Error ? err.message : 'Backend validation failed';
-          setError(msg);
-        }
-      }
-
-      // Local fallback dimension & format check when backend is offline
-      const img = new Image();
-      const objUrl = URL.createObjectURL(selected);
-      img.onload = () => {
-        const issues: string[] = [];
-        if (img.width < 224 || img.height < 224) {
-          issues.push(`Low resolution (${img.width}x${img.height}px; minimum 224x224px).`);
-        }
-        setQuality({
-          status: issues.length > 0 ? 'rejected' : 'passed',
-          width: img.width,
-          height: img.height,
-          format: selected.type.replace('image/', '').toUpperCase() || 'UNKNOWN',
-          file_size_bytes: selected.size,
-          blur_score: 0,
-          brightness_mean: 0,
-          contrast_std: 0,
-          fundus_circularity_hint: 0,
-          issues,
-          recommendations:
-            issues.length > 0
-              ? ['Upload a higher-resolution retinal fundus photograph (at least 224x224px).']
-              : ['Client-side format and dimension checks passed. Connect FastAPI backend for full OpenCV blur/exposure heuristics.'],
-          disclaimer:
-            'Image quality checks are automated technical heuristics and are not clinically validated.',
-        });
-        URL.revokeObjectURL(objUrl);
-        setValidating(false);
-      };
-      img.onerror = () => {
-        setQuality({
-          status: 'rejected',
-          width: 0,
-          height: 0,
-          format: 'INVALID',
-          file_size_bytes: selected.size,
-          blur_score: 0,
-          brightness_mean: 0,
-          contrast_std: 0,
-          fundus_circularity_hint: 0,
-          issues: ['Corrupted or unreadable image file.'],
-          recommendations: ['Please upload a valid JPG, JPEG, or PNG retinal photograph.'],
-          disclaimer:
-            'Image quality checks are automated technical heuristics and are not clinically validated.',
-        });
-        URL.revokeObjectURL(objUrl);
-        setValidating(false);
-      };
-      img.src = objUrl;
-    },
-    [backendOnline]
-  );
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!file || !backendOnline) return;
+    let active = true;
+    setValidating(true);
+    setQuality(null);
+    setError(null);
+    api.validateImage(file).then((result) => {
+      if (!result?.status) throw new Error('Invalid validation response');
+      if (active) setQuality(result);
+    }).catch(() => {
+      if (!active) return;
+      setError('Image validation failed. Retry with the selected image or choose a different file.');
+      void refreshStatus();
+    }).finally(() => {
+      if (active) setValidating(false);
+    });
+    return () => { active = false; };
+  }, [file, backendOnline, attempt, refreshStatus]);
 
   const onDrop = useCallback(
     (accepted: File[], rejected: unknown[]) => {
@@ -141,9 +89,12 @@ export function NewScanPage() {
       setPreviewUrl(URL.createObjectURL(next));
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      runValidation(next);
+      setQuality(null);
+      setError(null);
+      setAttempt(value => value + 1);
+      if (!backendOnline) void refreshStatus();
     },
-    [previewUrl, runValidation]
+    [previewUrl, backendOnline, refreshStatus]
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -157,6 +108,7 @@ export function NewScanPage() {
   const handleRemove = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setFile(null);
+    setValidating(false);
     setPreviewUrl(null);
     setQuality(null);
     setError(null);
@@ -167,26 +119,18 @@ export function NewScanPage() {
     if (!file) return;
     setError(null);
 
-    if (!backendOnline) {
-      setError(
-        'FastAPI backend is offline. To explore the full interface without a backend or trained weights, use "Load Sample Demo Scan" below. Arbitrary uploaded images are never given fabricated findings.'
-      );
-      return;
-    }
-
+    if (!backendOnline || !quality || validating) return;
+    setProcessingStage(0);
+    const timer = window.setInterval(() => {
+      setProcessingStage(prev => prev < 4 ? prev + 1 : prev);
+    }, 450);
     try {
-      setProcessingStage(0);
-      const timer = window.setInterval(() => {
-        setProcessingStage((prev) => (prev < 4 ? prev + 1 : prev));
-      }, 450);
-
       const result = await api.createScan(file, {
         mode,
         consentToStore,
         modelTrack,
       });
 
-      window.clearInterval(timer);
       setProcessingStage(5);
       addScanRecord(result);
       navigate(`/dashboard/results/${result.id}`);
@@ -195,6 +139,9 @@ export function NewScanPage() {
       setError(
         err instanceof Error ? err.message : 'Scan analysis failed on backend.'
       );
+      void refreshStatus();
+    } finally {
+      window.clearInterval(timer);
     }
   };
 
@@ -333,7 +280,15 @@ export function NewScanPage() {
         <div className="space-y-5 lg:col-span-5">
           <div className="surface-card p-5">
             <h3 className="text-sm font-semibold">Image Quality Validation</h3>
-            {validating ? (
+            {file && !backendOnline ? (
+              <div role="status" className="mt-3 text-xs text-[var(--text-secondary)]">
+                {connecting ? 'Connecting to the scan server. Startup can take over a minute. Your image will be checked automatically.' : (
+                  <>Server unavailable. Retrying automatically. <button type="button" className="underline" onClick={() => void refreshStatus()}>Retry now</button></>
+                )}
+              </div>
+            ) : file && !quality && !validating && error ? (
+              <button type="button" className="mt-3 text-sm underline" onClick={() => setAttempt(value => value + 1)}>Retry validation</button>
+            ) : validating ? (
               <div className="mt-4 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[#00D4C8]" />
                 Running technical quality heuristics...
@@ -418,10 +373,9 @@ export function NewScanPage() {
                   Track B: DINOv3 Adapter (ViT)
                 </option>
               </select>
-              {!modelStatus.checkpoint_loaded && mode === 'real' && (
+              {backendOnline && !modelStatus.checkpoint_loaded && (
                 <p className="mt-1.5 text-[11px] text-[#F59E0B]">
-                  No trained checkpoint is currently loaded; Real Inference will
-                  report &ldquo;Model unavailable&rdquo;.
+                  Image quality checks are available. Disease predictions require trained model weights, which are currently unavailable.
                 </p>
               )}
             </div>
@@ -441,15 +395,15 @@ export function NewScanPage() {
 
             <button
               type="button"
-              disabled={!file || validating || processingStage >= 0 || quality?.status === 'rejected'}
+              disabled={!file || !quality || !backendOnline || validating || processingStage >= 0 || quality?.status === 'rejected'}
               onClick={handleStartAnalysis}
               className="w-full rounded-xl bg-[#00D4C8] py-3 text-sm font-semibold text-[#060B14] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {processingStage >= 0 ? 'Analyzing...' : 'Start Analysis'}
+              {processingStage >= 0 ? 'Processing...' : !backendOnline ? 'Waiting for server' : validating ? 'Checking image...' : modelStatus.checkpoint_loaded ? 'Start Analysis' : 'View Quality Report'}
             </button>
           </div>
 
-          {processingStage >= 0 && (
+          {processingStage >= 0 && modelStatus.checkpoint_loaded && (
             <div className="surface-card p-5">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Pipeline Progress

@@ -348,6 +348,24 @@ export function ResultsPage() {
             </div>
           </div>
 
+          {scan.analysis_status === 'model_unavailable' && (
+            <section className="surface-card p-5">
+              <h3 className="font-semibold">Image quality report</h3>
+              <p className="mt-2 text-sm">
+                {scan.quality_metrics.width} x {scan.quality_metrics.height} px
+                {' / '}{scan.quality_metrics.format}
+              </p>
+              <p className="mt-2 text-sm">
+                Sharpness score {scan.quality_metrics.blur_score.toFixed(1)}
+                {' / '}Mean brightness {scan.quality_metrics.brightness_mean.toFixed(1)}
+              </p>
+              {scan.quality_metrics.recommendations.map((item, i) => (
+                <p key={i} className="mt-2 text-sm">{item}</p>
+              ))}
+              <p className="mt-2 text-xs">These checks describe the photograph only. No disease prediction was made.</p>
+            </section>
+          )}
+
           {/* Multi-Label Predictions */}
           <div className="surface-card p-5">
             <h3 className="text-sm font-semibold">

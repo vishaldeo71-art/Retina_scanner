@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { api } from '../services/api';
 import { DEMO_MODEL_STATUS, DEMO_SCANS } from '../data/demoFixtures';
@@ -8,6 +8,7 @@ interface AppContextValue {
   mode: AppMode;
   setMode: (next: AppMode) => void;
   backendOnline: boolean;
+  connecting: boolean;
   modelStatus: ModelStatusResponse;
   scans: ScanRecord[];
   addScanRecord: (scan: ScanRecord) => void;
@@ -30,14 +31,23 @@ function DashboardState({ children, mode, setMode }: React.PropsWithChildren<Pic
   const [modelStatus, setModelStatus] = useState<ModelStatusResponse>(DEMO_MODEL_STATUS);
   const [scans, setScans] = useState<ScanRecord[]>(mode === 'demo' ? DEMO_SCANS : []);
 
+  const [connecting, setConnecting] = useState(true);
+  const checking = useRef(false);
   const refreshStatus = useCallback(async () => {
+    if (checking.current) return;
+    checking.current = true;
+    setConnecting(true);
     try {
       const status = await api.getModelStatus();
+      if (status?.backend_status !== 'online') throw new Error('Unexpected API response');
       setBackendOnline(true);
       setModelStatus(status);
     } catch {
       setBackendOnline(false);
       setModelStatus(DEMO_MODEL_STATUS);
+    } finally {
+      checking.current = false;
+      setConnecting(false);
     }
   }, []);
 
@@ -52,8 +62,16 @@ function DashboardState({ children, mode, setMode }: React.PropsWithChildren<Pic
   }, [mode, backendOnline]);
 
   useEffect(() => {
-    refreshStatus();
+    void refreshStatus();
+    window.addEventListener('online', refreshStatus);
+    return () => window.removeEventListener('online', refreshStatus);
   }, [refreshStatus]);
+
+  useEffect(() => {
+    if (backendOnline || connecting) return;
+    const retry = window.setTimeout(refreshStatus, 15000);
+    return () => window.clearTimeout(retry);
+  }, [backendOnline, connecting, refreshStatus]);
 
   useEffect(() => {
     refreshScans();
@@ -75,6 +93,7 @@ function DashboardState({ children, mode, setMode }: React.PropsWithChildren<Pic
         mode,
         setMode,
         backendOnline,
+        connecting,
         modelStatus,
         scans,
         addScanRecord,
