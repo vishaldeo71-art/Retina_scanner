@@ -30,10 +30,13 @@ const PROCESSING_STAGES = [
   'Preparing report',
 ];
 
+import { PairedScan } from '../components/PairedScan';
 import { useAuth } from '../contexts/AuthContext';
 
 export function NewScanPage() {
   const { user } = useAuth();
+  const [pairBusy, setPairBusy] = useState(false);
+  const [paired, setPaired] = useState(false);
   const { mode, backendOnline, connecting, refreshStatus, modelStatus, addScanRecord } = useApp();
   const navigate = useNavigate();
 
@@ -157,7 +160,7 @@ export function NewScanPage() {
             {mode === 'demo' ? 'Demonstration Mode' : 'Real Inference Mode'}
           </p>
           <h2 className="font-display mt-1 text-2xl font-bold">
-            Upload Retinal Fundus Photograph
+            {paired ? 'Paired fundus photographs' : 'Upload Retinal Fundus Photograph'}
           </h2>
         </div>
 
@@ -171,6 +174,18 @@ export function NewScanPage() {
         </button>}
       </div>
 
+      {mode === 'real' && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Analysis type">
+          {['One eye / DR grade', 'Both eyes / 6 conditions'].map((label, i) => (
+            <button key={label} disabled={pairBusy || processingStage >= 0} type="button" aria-pressed={paired === Boolean(i)}
+              onClick={() => setPaired(Boolean(i))}
+              className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-semibold aria-pressed:bg-[#00D4C8] aria-pressed:text-[#060B14]">
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {paired ? <PairedScan busy={pairBusy} setBusy={setPairBusy} /> : <>
       {error && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-sm text-[#EF4444]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -419,6 +434,7 @@ export function NewScanPage() {
           )}
         </div>
       </div>
+      </>}
     </div>
   );
 }

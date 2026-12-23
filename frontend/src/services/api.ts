@@ -70,6 +70,16 @@ export const api = {
     return data;
   },
 
+  async pairedScan(left: File, right: File, save: boolean): Promise<ScanRecord> {
+    const form = new FormData();
+    form.append('left', left);
+    form.append('right', right);
+    form.append('consent_to_store', String(save));
+    const { data } = await apiClient.post('/api/scans/paired', form, { timeout: 150000 });
+    if (!data.right_quality_metrics || data.predictions?.length !== 6) throw new Error('Incomplete paired report');
+    return data;
+  },
+
   async getScans(params?: {
     search?: string;
     finding?: string;
@@ -101,12 +111,17 @@ export const api = {
     return `${API_BASE_URL}/api/scans/${id}/heatmap${q}`;
   },
 
+  async reportBlob(id: string): Promise<Blob> {
+    const { data } = await apiClient.get('/api/scans/' + encodeURIComponent(id) + '/report', {
+      responseType: 'blob',
+    });
+    if (data.type !== 'application/pdf') throw new Error('Invalid report');
+    return data;
+  },
+
   async downloadReport(id: string) {
     try {
-      const { data } = await apiClient.get('/api/scans/' + encodeURIComponent(id) + '/report', {
-        responseType: 'blob',
-      });
-      if (data.type !== 'application/pdf') throw new Error('Invalid report');
+      const data = await api.reportBlob(id);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(data);
       link.download = 'retinascan_' + id + '.pdf';

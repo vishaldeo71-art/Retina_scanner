@@ -47,6 +47,7 @@ export interface ScanRecord {
   heatmap_url?: string | null;
   quality_status: QualityStatus;
   quality_metrics: QualityMetrics;
+  right_quality_metrics?: QualityMetrics | null;
   analysis_status: AnalysisStatus;
   model_name: string;
   model_version: string;

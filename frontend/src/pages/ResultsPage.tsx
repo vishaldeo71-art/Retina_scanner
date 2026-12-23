@@ -1,3 +1,4 @@
+import { ReportHeader, PairFindings } from '../components/ResearchReport';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -5,12 +6,10 @@ import {
   ChevronDown,
   Download,
   Eye,
-  FileDown,
   FlaskConical,
   History,
   Maximize2,
   PlusCircle,
-  Save,
   X,
   ZoomIn,
   ZoomOut,
@@ -27,13 +26,13 @@ export function ResultsPage() {
     (id ? getScanById(id) : undefined) || null
   );
   const [viewMode, setViewMode] = useState<'overlay' | 'original' | 'compare'>(
-    'overlay'
+    'original'
   );
   const [sliderPct, setSliderPct] = useState(50);
   const [heatmapOpacity, setHeatmapOpacity] = useState(0.65);
   const [zoom, setZoom] = useState(1);
   const [selectedClass, setSelectedClass] = useState<string>('');
-  const [savedNotice, setSavedNotice] = useState(false);
+
 
   const lightboxRef = useRef<HTMLDialogElement>(null);
 
@@ -66,7 +65,7 @@ export function ResultsPage() {
     }
   }, [id, getScanById, backendOnline, addScanRecord]);
 
-  if (!scan) {
+  if (!scan || scan.id !== id) {
     return (
       <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
         Scan record not found.
@@ -84,23 +83,9 @@ export function ResultsPage() {
     a.click();
   };
 
-  const handleDownloadPdf = () => {
-    if (backendOnline && !scan.is_demo) {
-      void api.downloadReport(scan.id);
-      return;
-    }
-    // Print-friendly PDF fallback in Demo / offline mode
-    window.print();
-  };
-
-  const handleSaveReport = () => {
-    addScanRecord(scan);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2200);
-  };
-
   return (
     <div className="space-y-6">
+      <ReportHeader key={scan.id} scan={scan} />
       {scan.is_demo && (
         <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-accent)] bg-[#00D4C8]/10 px-4 py-3 text-xs text-[#00D4C8]">
           <FlaskConical className="h-4 w-4 shrink-0" />
@@ -126,7 +111,7 @@ export function ResultsPage() {
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                Original
+                {scan.right_quality_metrics ? 'Paired preview' : 'Original'}
               </button>
               <button
                 type="button"
@@ -291,7 +276,7 @@ export function ResultsPage() {
             </div>
           ) : (
             <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3 text-xs text-[var(--text-secondary)]">
-              {scan.dr_grade ? 'This ensemble outputs a grade only. It does not locate lesions.' : 'No attribution heatmap is available for this scan.'}
+              {scan.right_quality_metrics ? 'Combined preview: left eye on the left, right eye on the right. Scores apply to the pair.' : scan.dr_grade ? 'This ensemble outputs a grade only. It does not locate lesions.' : 'No attribution heatmap is available for this scan.'}
             </p>
           )}
         </div>
@@ -365,7 +350,7 @@ export function ResultsPage() {
             </section>
           )}
 
-          {scan.dr_grade ? (
+          {scan.right_quality_metrics ? <PairFindings scan={scan} /> : scan.dr_grade ? (
             <section className="surface-card space-y-3 p-5">
               <h3 className="text-sm font-semibold">Diabetic retinopathy · Research output</h3>
               <p className="font-display text-2xl font-semibold">
@@ -472,22 +457,6 @@ export function ResultsPage() {
 
           {/* Action Buttons */}
           <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#00D4C8] px-4 py-2.5 text-xs font-semibold text-[#060B14] hover:opacity-90"
-            >
-              <FileDown className="h-4 w-4" />
-              Download PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveReport}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-2.5 text-xs font-semibold hover:border-[var(--border-accent)]"
-            >
-              <Save className="h-4 w-4" />
-              {savedNotice ? 'Saved!' : 'Save Report'}
-            </button>
             <Link
               to="/dashboard/new-scan"
               className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-2.5 text-xs font-semibold hover:border-[var(--border-accent)]"

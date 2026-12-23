@@ -11,20 +11,20 @@ export function ReportsPage() {
       <div>
         <h2 className="font-display text-2xl font-bold">Screening Reports</h2>
         <p className="text-xs text-[var(--text-secondary)]">
-          Download PDF research-support reports generated from your analyses.
+          Read your reports here or download a PDF.
         </p>
       </div>
 
       {scans.length === 0 ? (
         <div className="surface-card p-10 text-center text-sm text-[var(--text-secondary)]">
-          No reports available yet. Run a scan to generate a PDF report.
+          No reports available yet. Run a scan to generate a report.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {scans.map((scan) => (
             <div
               key={scan.id}
-              className="surface-card flex items-center justify-between gap-4 p-5"
+              className="surface-card flex flex-wrap items-center justify-between gap-4 p-5"
             >
               <div className="flex min-w-0 items-center gap-3.5">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4F8CFF]/15 text-[#4F8CFF]">
@@ -44,20 +44,15 @@ export function ReportsPage() {
                 <Link
                   to={`/dashboard/results/${scan.id}`}
                   className="rounded-xl border border-[var(--border-subtle)] p-2 hover:border-[var(--border-accent)]"
-                  title="Open Scan Results"
+                  title="Read report"
                 >
-                  <ExternalLink className="h-4 w-4" />
+                  <ExternalLink className="mr-1 inline h-4 w-4" /> Read report
                 </Link>
                 <button
+                  disabled={!backendOnline || scan.is_demo}
                   type="button"
-                  onClick={() => {
-                    if (backendOnline && !scan.is_demo) {
-                      void api.downloadReport(scan.id);
-                    } else {
-                      window.print();
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#00D4C8] px-3 py-2 text-xs font-semibold text-[#060B14]"
+                  onClick={() => void api.downloadReport(scan.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl disabled:opacity-40 bg-[#00D4C8] px-3 py-2 text-xs font-semibold text-[#060B14]"
                 >
                   <FileDown className="h-3.5 w-3.5" />
                   PDF
