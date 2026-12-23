@@ -12,7 +12,8 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) |
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30000,
+  // Render's free instance can take over a minute to wake up.
+  timeout: 90000,
 });
 
 apiClient.interceptors.request.use(async (config) => {

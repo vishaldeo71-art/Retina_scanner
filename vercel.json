@@ -7,11 +7,11 @@
   "rewrites": [
     {
       "source": "/health",
-      "destination": "https://retina-scanner.onrender.com/health"
+      "destination": "https://retina-scanner-api.onrender.com/health"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://retina-scanner.onrender.com/api/:path*"
+      "destination": "https://retina-scanner-api.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
