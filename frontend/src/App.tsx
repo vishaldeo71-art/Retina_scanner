@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { ThemeProvider } from './contexts/ThemeContext';
+import GlowCursor from './components/GlowCursor';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { DashboardLayout } from './layouts/DashboardLayout';
@@ -14,10 +15,36 @@ import { ModelPerformancePage } from './pages/ModelPerformancePage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+function GlowCursorOverlay() {
+  const { resolvedTheme } = useTheme();
+
+  return (
+    <GlowCursor
+      color="#5f8bff"
+      secondaryColor="#00d4c8"
+      intensity={1.3}
+      trailWidth={3}
+      linger={1.4}
+      glow={1.2}
+      clickBurst
+      theme={resolvedTheme}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        zIndex: 9999,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+          <GlowCursorOverlay />
           <BrowserRouter>
             <Routes>
               <Route path="/" element={<LandingPage />} />
