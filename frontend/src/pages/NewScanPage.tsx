@@ -31,6 +31,7 @@ const PROCESSING_STAGES = [
 ];
 
 import { PairedScan } from '../components/PairedScan';
+import LatticeLoader from '../components/LatticeLoader';
 import { useAuth } from '../contexts/AuthContext';
 
 export function NewScanPage() {
@@ -146,8 +147,16 @@ export function NewScanPage() {
     }
   };
 
-  const handleLoadDemoSample = () => {
+  const handleLoadDemoSample = async () => {
     const sample = DEMO_SCANS[0];
+    setError(null);
+    setProcessingStage(0);
+    const timer = window.setInterval(() => {
+      setProcessingStage((prev) => (prev < 4 ? prev + 1 : prev));
+    }, 300);
+    await new Promise((resolve) => window.setTimeout(resolve, 1800));
+    window.clearInterval(timer);
+    setProcessingStage(-1);
     addScanRecord(sample);
     navigate(`/dashboard/results/${sample.id}`);
   };
@@ -166,6 +175,7 @@ export function NewScanPage() {
 
         {mode === 'demo' && <button
           type="button"
+          disabled={processingStage >= 0}
           onClick={handleLoadDemoSample}
           className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-accent)] bg-[#00D4C8]/10 px-4 py-2 text-xs font-semibold text-[#00D4C8] hover:bg-[#00D4C8]/18"
         >
@@ -398,38 +408,59 @@ export function NewScanPage() {
             </button>
           </div>
 
-          {processingStage >= 0 && grading && (
+          {processingStage >= 0 && (
             <div className="surface-card p-5">
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                Pipeline Progress
-              </h3>
-              <ol className="space-y-2">
-                {PROCESSING_STAGES.map((stage, idx) => {
-                  const done = idx < processingStage;
-                  const active = idx === processingStage;
-                  return (
-                    <li
-                      key={stage}
-                      className={`flex items-center gap-2.5 text-xs ${
-                        done
-                          ? 'text-[#00D4C8]'
-                          : active
-                            ? 'font-semibold text-[var(--text-primary)]'
-                            : 'text-[var(--text-secondary)]/60'
-                      }`}
-                    >
-                      {active ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00D4C8]" />
-                      ) : (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      )}
-                      <span>
-                        {idx + 1}. {stage}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <div
+                className={`flex justify-center ${
+                  grading ? 'mb-5 border-b border-[var(--border-subtle)] pb-5' : ''
+                }`}
+              >
+                <LatticeLoader
+                  status="working"
+                  label={grading ? 'Model thinking' : 'Analyzing image'}
+                  pattern="orbit"
+                  grid={3}
+                  shape="round"
+                  color="var(--text-primary)"
+                  glow
+                  glowColor="#00D4C8"
+                  showTimer
+                />
+              </div>
+              {grading && (
+                <>
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Pipeline Progress
+                  </h3>
+                  <ol className="space-y-2">
+                    {PROCESSING_STAGES.map((stage, idx) => {
+                      const done = idx < processingStage;
+                      const active = idx === processingStage;
+                      return (
+                        <li
+                          key={stage}
+                          className={`flex items-center gap-2.5 text-xs ${
+                            done
+                              ? 'text-[#00D4C8]'
+                              : active
+                                ? 'font-semibold text-[var(--text-primary)]'
+                                : 'text-[var(--text-secondary)]/60'
+                          }`}
+                        >
+                          {active ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00D4C8]" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {idx + 1}. {stage}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              )}
             </div>
           )}
         </div>
