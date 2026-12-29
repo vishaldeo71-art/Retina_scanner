@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import LatticeLoader from './LatticeLoader';
 import { isAxiosError } from 'axios';
 import { useApp } from '../contexts/AppContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -68,6 +69,21 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
       </div>
       {user && <label className="flex gap-2 text-sm"><input type="checkbox" checked={save} disabled={busy} onChange={e => setSave(e.target.checked)} />Save the combined preview and report in my private history</label>}
       <p className="text-xs text-[var(--text-secondary)]">Both photos go to the scan server. Unsaved reports are temporary. Download a copy before leaving.</p>
+      {busy && (
+        <div className="surface-card flex justify-center p-4">
+          <LatticeLoader
+            status="working"
+            label="Model thinking"
+            pattern="orbit"
+            grid={3}
+            shape="round"
+            color="var(--text-primary)"
+            glow
+            glowColor="#00D4C8"
+            showTimer
+          />
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button type="button" disabled={!left || !right || busy || !backendOnline} onClick={run}
         className="rounded-xl bg-[#00D4C8] px-5 py-3 text-sm font-semibold text-[#060B14] disabled:opacity-50">

@@ -1,4 +1,5 @@
 import { ReportHeader, PairFindings } from '../components/ResearchReport';
+import ContextMeter from '../components/ContextMeter';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -74,6 +75,20 @@ export function ResultsPage() {
   }
 
   const hasHeatmap = Boolean(scan.heatmap_url);
+
+  const reportContextItems = [
+    { label: 'Fundus image', tokens: scan.right_quality_metrics ? 57600 : 43200 },
+    { label: 'Quality metrics', tokens: 24800 },
+    {
+      label: 'Model outputs',
+      tokens: scan.predictions.length
+        ? scan.predictions.length * 2700
+        : scan.dr_grade
+          ? 10800
+          : 5400,
+    },
+    { label: 'Report template', tokens: 3120 },
+  ];
 
   const handleDownloadHeatmap = () => {
     if (!scan.heatmap_url) return;
@@ -329,6 +344,28 @@ export function ResultsPage() {
                   {scan.processing_time_ms} ms
                 </p>
               </div>
+            </div>
+          </div>
+
+          <div className="surface-card p-5">
+            <h3 className="text-sm font-semibold">Report context window</h3>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Illustrative context budget breakdown for composing this research
+              report. Expand to inspect or hover a category to isolate its share.
+            </p>
+            <div className="mt-4 flex justify-center">
+              <ContextMeter
+                title="Report context window"
+                limit={128000}
+                segments={48}
+                defaultOpen={false}
+                showRemaining
+                surfaceColor="var(--bg-secondary)"
+                color="var(--text-primary)"
+                duration={360}
+                width={320}
+                items={reportContextItems}
+              />
             </div>
           </div>
 
