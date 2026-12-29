@@ -1,108 +1,176 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowDown, Eye, Move } from 'lucide-react';
+import { ArrowRight, ArrowDown, Eye, Move, RotateCcw } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { EyeVisualization3D } from '../components/EyeVisualization3D';
 import './landing.css';
 
+const chapters = [
+  [
+    'Retinal imaging & AI',
+    'A closer look',
+    'at the retina.',
+    'Explore retinal photographs with AI, check image quality, and turn model scores into readable research reports.',
+  ],
+  [
+    '01  /  Capture',
+    'Bring it',
+    'into focus.',
+    'Start with a centered, unedited fundus photograph. Choose one eye for diabetic retinopathy grading or a left and right pair for six condition scores.',
+  ],
+  [
+    '02  /  Quality check',
+    'Across',
+    'the image.',
+    'Before analysis, the scanner checks resolution, sharpness, exposure and framing. If a photo fails, review the quality notes and try another image.',
+  ],
+  [
+    '03  /  Anatomy',
+    'Inside',
+    'the eye.',
+    'Light passes through the cornea and pupil. The lens focuses it on the retina. Rotate this illustration to explore the layers. The model works from photos, not a 3D reconstruction.',
+  ],
+  [
+    '04  /  Research report',
+    'From pixels',
+    'to a report.',
+    'Read model scores alongside quality notes, download a PDF, or sign in to save a scan to your private history. Demo scans use simulated findings.',
+  ],
+];
+
 export function LandingPage() {
   const { user, enterGuestDemo } = useAuth();
-  useEffect(() => {
-    if (window.location.hash === '#workflow')
-      document.getElementById('workflow')?.scrollIntoView();
-  }, []);
   const navigate = useNavigate();
+  const [active, setActive] = useState(0);
+  const story = useRef<HTMLElement>(null);
+  const eye = useRef<HTMLCanvasElement>(null);
+  function jump(index: number) {
+    const el = story.current!;
+    window.scrollTo({
+      top:
+        el.offsetTop +
+        ((el.offsetHeight - el.firstElementChild!.clientHeight) * index) / 4,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+    });
+  }
+  useEffect(() => {
+    if (location.hash === '#workflow') jump(1);
+    if (location.hash === '#research')
+      document.getElementById('research')?.scrollIntoView();
+  }, []);
+  const [tag, title, accent, body] = chapters[active];
   return (
     <main className="atlas">
-      <section className="hero">
-        <header>
-          <Link className="wordmark" to="/">
-            <Eye size={30} />
-            retinascan
-          </Link>
-          <nav>
-            <a href="#workflow">How it works</a>
-            <a href="#research">Research</a>
-          </nav>
-          <Link className="login" to={user ? '/dashboard' : '/auth'}>
-            {user ? 'Workspace' : 'Sign in'} <ArrowRight size={16} />
-          </Link>
-        </header>
-        <div className="stage">
-          <div className="copy">
-            <small>Retinal imaging &amp; AI</small>
-            <h1>
-              A closer look
-              <br />
-              <em>at the retina.</em>
-            </h1>
-            <p>
-              Explore retinal photographs with AI, check image quality, and turn
-              model scores into readable research reports.
-            </p>
-            <div className="flex flex-wrap items-center gap-6">
-              <Link
-                className="begin"
-                to={user ? '/dashboard/new-scan' : '/auth'}
-              >
-                Start scanning <ArrowRight size={18} />
-              </Link>
-              <button
-                onClick={() => {
-                  if (!user) enterGuestDemo();
-                  navigate('/dashboard');
-                }}
-              >
-                {user ? 'Open dashboard' : 'Explore demo'}
-              </button>
+      <section ref={story} className="journey">
+        <div className="hero">
+          <header>
+            <button className="wordmark" onClick={() => jump(0)}>
+              <Eye size={30} />
+              retinascan
+            </button>
+            <nav>
+              <button onClick={() => jump(1)}>How it works</button>
+              <a href="#research">Research</a>
+            </nav>
+            <Link className="login" to={user ? '/dashboard' : '/auth'}>
+              {user ? 'Workspace' : 'Sign in'} <ArrowRight size={16} />
+            </Link>
+          </header>
+          <div className="stage">
+            <div className="copy">
+              <div key={active} className="storytext">
+                <small>{tag}</small>
+                <h1>
+                  {title}
+                  <br />
+                  <em>{accent}</em>
+                </h1>
+                <p>{body}</p>
+              </div>
+              {active === 0 || active === 4 ? (
+                <div className="flex flex-wrap items-center gap-6">
+                  <Link
+                    className="begin"
+                    to={user ? '/dashboard/new-scan' : '/auth'}
+                  >
+                    Start scanning <ArrowRight size={18} />
+                  </Link>
+                  <button
+                    onClick={() => {
+                      if (!user) enterGuestDemo();
+                      navigate('/dashboard');
+                    }}
+                  >
+                    {user ? 'Open dashboard' : 'Explore demo'}
+                  </button>
+                </div>
+              ) : (
+                <button className="nextScene" onClick={() => jump(active + 1)}>
+                  {
+                    ['', 'Check quality', 'Explore anatomy', 'View reporting'][
+                      active
+                    ]
+                  }{' '}
+                  <ArrowDown size={16} />
+                </button>
+              )}
             </div>
+            <figure>
+              <EyeVisualization3D
+                story={story}
+                canvasRef={eye}
+                onChapter={setActive}
+              />
+              <figcaption>
+                <Move size={14} /> Drag to rotate{' '}
+                <button
+                  title="Reset rotation"
+                  aria-label="Reset rotation"
+                  onClick={() =>
+                    eye.current?.dispatchEvent(new Event('resetview'))
+                  }
+                >
+                  <RotateCcw size={15} />
+                </button>
+              </figcaption>
+            </figure>
           </div>
-          <figure>
-            <EyeVisualization3D />
-            <figcaption>
-              <Move size={14} /> Drag to rotate
-            </figcaption>
-          </figure>
+          <footer>
+            <button onClick={() => (active < 4 ? jump(active + 1) : jump(0))}>
+              <ArrowDown
+                size={16}
+                style={{ transform: active === 4 ? 'rotate(180deg)' : '' }}
+              />
+              {active === 4 ? 'Back to start' : 'Scroll to explore'}
+            </button>
+            <div className="timeline" aria-label="Scene navigation">
+              {chapters.map(([label], i) => (
+                <button
+                  key={label}
+                  onClick={() => jump(i)}
+                  aria-label={label}
+                  aria-current={active === i ? 'step' : undefined}
+                >
+                  0{i + 1}
+                </button>
+              ))}
+            </div>
+            <span>For research use only</span>
+          </footer>
         </div>
-        <footer>
-          <a href="#workflow">
-            <ArrowDown size={16} /> Discover the workflow
-          </a>
-          <span>For research use only</span>
-        </footer>
       </section>
-      <section id="workflow">
-        <small>How it works</small>
-        <h2>From image to insight</h2>
-        <div className="grid gap-8 md:grid-cols-3">
-          {[
-            'Select a photograph',
-            'Check image quality',
-            'Read your report',
-          ].map((step, i) => (
-            <article key={step}>
-              <small>0{i + 1}</small>
-              <h3>{step}</h3>
-              <p>
-                {
-                  [
-                    'In Real Model mode, choose one eye for diabetic retinopathy grading or both eyes to explore six condition scores.',
-                    'Use a centered, evenly lit fundus image. Review the automated checks for resolution, sharpness and exposure before continuing.',
-                    'View scores and quality notes together on screen. Download the PDF to keep a copy of your results.',
-                  ][i]
-                }
-              </p>
-            </article>
-          ))}
-        </div>
-        <div id="research">
-          <small>Research scope</small>
-          <p>
-            RetinaScan is experimental. Model scores cannot establish or rule
-            out a diagnosis. Demo scans use simulated findings. Use only
-            de-identified images you have permission to process.
-          </p>
-        </div>
+      <section id="research">
+        <small>Research scope</small>
+        <h2>About the models</h2>
+        <p>
+          Single-eye analysis uses an APTOS ensemble. Paired analysis uses an
+          ODIR model. The animated scan is an illustration of the workflow.
+          Model scores cannot establish or rule out a diagnosis. Use only
+          de-identified images you have permission to process.
+        </p>
+        <button onClick={() => jump(0)}>Return to the top ↑</button>
       </section>
     </main>
   );

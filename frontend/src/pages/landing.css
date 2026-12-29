@@ -4,7 +4,9 @@
   font: 500 14px var(--font-sans);
 }
 .hero {
-  min-height: 100svh;
+  height: 100svh;
+  position: sticky;
+  top: 0;
   display: flex;
   flex-direction: column;
   padding: 3.5vh 6vw;
@@ -102,7 +104,7 @@
 .atlas h2,
 .atlas h3 {
   font:
-    normal clamp(68px, 7.8vw, 143px) / 1 Georgia,
+    normal clamp(48px, 7.15vw, 116px) / 1 Georgia,
     'Times New Roman',
     serif;
   letter-spacing: -0.055em;
@@ -124,94 +126,228 @@
   font-weight: 600;
   gap: 20px;
 }
+
+.journey {
+  height: 540svh;
+  position: relative;
+  --progress: 0;
+}
+.hero:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 72% 50%, #054353, #011819 60%);
+  opacity: var(--blueprint, 0);
+}
+.atlas header,
+.atlas footer {
+  position: relative;
+}
+.atlas .wordmark,
+.atlas footer button,
+.atlas .nextScene {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.stage {
+  min-height: 0;
+  padding-block: 0;
+}
 .atlas figure {
   position: absolute;
-  width: min(48vw, 78vh, 830px);
-  right: 0;
+  width: min(60vw, 109svh, 1020px);
+  right: -4vw;
   display: grid;
   place-items: center;
 }
 .atlas canvas {
   width: 100%;
-  border-radius: 50%;
-  touch-action: none;
   cursor: grab;
-  filter: drop-shadow(0 28px 34px #001d1966);
+  touch-action: pan-y;
+  user-select: none;
+  mask-image: linear-gradient(transparent, #000 5%, #000 95%, transparent);
 }
 .atlas canvas:active {
   cursor: grabbing;
 }
 .atlas figcaption {
   position: absolute;
-  top: 99%;
+  bottom: 4%;
   font-size: 10px;
   color: #d6fff4;
+  text-shadow: 0 1px 5px #001a1a;
+}
+.atlas figcaption button {
+  padding: 6px;
 }
 .atlas footer {
   font-size: 12px;
-  color: #b5ddd3;
-  padding: 1vh 2vw 0;
+  color: #cef1e8;
+  padding: 0 2vw;
 }
-#workflow {
-  padding: 110px 8vw;
+.atlas .timeline {
+  display: flex;
+  gap: 2px;
+  position: relative;
+}
+.timeline:before,
+.timeline:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #ffffff44;
+}
+.timeline:after {
+  background: #92ffdf;
+  transform-origin: left;
+  transform: scaleX(var(--progress));
+}
+.timeline button {
+  color: #aecbc3;
+  padding: 10px 14px;
+  font: 11px var(--font-mono);
+}
+.timeline button[aria-current] {
+  color: white;
+  background: #bcffdf14;
+}
+.atlas .nextScene {
+  border-bottom: 1px solid #afffe4aa;
+  padding: 12px 0;
+}
+.storytext {
+  animation: resolveText 0.44s ease-out;
+}
+@keyframes resolveText {
+  from {
+    opacity: 0.1;
+    transform: translateY(16px);
+  }
+}
+#research {
+  padding: 12vh 8vw;
+  max-width: 1480px;
+  margin: auto;
 }
 .atlas h2 {
-  font-size: clamp(48px, 5vw, 90px);
-  margin-bottom: 65px;
-}
-.atlas article,
-#research {
-  padding-top: 30px;
-  border-top: 1px solid #affbe044;
-}
-.atlas h3 {
-  font-size: 32px;
-  letter-spacing: -0.03em;
+  font-size: clamp(42px, 5vw, 90px);
 }
 #research p {
-  max-width: 720px;
-  margin-top: 22px;
+  max-width: 760px;
+}
+@media (max-height: 680px) and (min-width: 801px) {
+  .atlas h1 {
+    font-size: min(6vw, 11vh);
+    margin: 12px 0;
+  }
+  .atlas p {
+    font-size: 14px;
+    margin-bottom: 15px;
+  }
+  .atlas header {
+    padding-block: 4px;
+  }
+  .hero {
+    padding-block: 2vh;
+  }
 }
 @media (max-width: 800px) {
   .atlas nav,
-  .atlas footer {
+  .atlas footer span {
     display: none;
   }
+  .hero {
+    padding: 12px 5vw;
+    background:
+      radial-gradient(ellipse 74% 44% at 62% 66%, #098e79, transparent), #03342e;
+  }
   .atlas header {
-    padding: 8px 10px 8px 16px;
+    padding: 6px 9px 6px 16px;
   }
   .atlas .wordmark {
     font-size: 19px;
   }
   .atlas .login {
-    padding: 9px 14px;
-  }
-  .hero {
-    padding: 20px 5vw;
-    background:
-      radial-gradient(ellipse 74% 44% at 62% 75%, #0eb397, transparent), #03342e;
+    padding: 8px 14px;
+    font-size: 12px;
   }
   .stage {
     flex-direction: column;
-    gap: 24px;
-    justify-content: center;
-    padding: 48px 0;
+    justify-content: space-evenly;
+    padding: 0;
+  }
+  .copy {
+    width: 100%;
+    max-width: 460px;
   }
   .atlas h1 {
-    font-size: clamp(56px, 13vw, 86px);
-    margin: 20px 0;
+    font-size: min(13vw, 6.6svh);
+    margin: 1.5svh 0;
   }
   .atlas p {
-    max-width: 430px;
-    font-size: 15px;
-    margin-bottom: 24px;
+    max-width: 460px;
+    font-size: clamp(12px, 1.7svh, 15px);
+    line-height: 1.45;
+    margin-bottom: 1.6svh;
   }
   .atlas .begin {
-    padding: 14px 17px;
-    gap: 10px;
+    padding: 11px 15px;
+    gap: 9px;
   }
   .atlas figure {
     position: relative;
-    width: min(88vw, 440px);
+    right: auto;
+    width: min(108vw, 55svh);
+  }
+  .atlas figcaption {
+    bottom: -4%;
+    font-size: 9px;
+  }
+  .atlas footer {
+    padding: 0;
+    font-size: 11px;
+  }
+  .atlas .timeline button {
+    padding: 10px 7px;
+  }
+  .atlas small {
+    font-size: 9px;
   }
 }
+@media (max-height: 610px) and (max-width: 800px) {
+  .hero {
+    height: auto;
+    min-height: 100svh;
+  }
+  .stage {
+    padding: 15px 0;
+  }
+  .atlas figure {
+    width: min(80vw, 40svh);
+  }
+  .atlas footer {
+    margin-top: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storytext {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .atlas canvas {
+    animation: irisArrival 1.55s cubic-bezier(.18,.75,.22,1) both;
+  }
+  @keyframes irisArrival {
+    from { opacity: 0; transform: perspective(900px) translateZ(-650px) rotateY(-24deg); }
+    to { opacity: 1; transform: perspective(900px) translateZ(0) rotateY(0deg); }
+  }
+}
+.atlas header{z-index:3}
+.atlas figcaption{bottom:1%}
+@media (max-width:800px){.atlas figcaption{bottom:-4%}}
