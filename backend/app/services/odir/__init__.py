@@ -65,7 +65,15 @@ def prepare(raw, side):
     return quality, crop, np.ascontiguousarray(x.transpose(2, 0, 1)[None])
 
 
-def classify(left, right, consent, created):
+def baseline(lx, rx):
+    scores = session().run(["probs"], {"left": lx, "right": rx})[0]
+    if scores.shape != (8,) or not np.all((scores >= 0) & (scores <= 1)):
+        raise RuntimeError("Unexpected ODIR output")
+    return scores[1:7]
+
+
+def classify(left, right, consent, created, model="odir"):
+    from app.services import retfound
     if left == right:
         raise ValueError("Choose two distinct photos, one per eye.")
     started = time.perf_counter()
@@ -73,11 +81,19 @@ def classify(left, right, consent, created):
     rq, rc, rx = prepare(right, "right")
     if np.array_equal(lc, rc):
         raise ValueError("The two photos appear identical.")
-    scores = session().run(["probs"], {"left": lx, "right": rx})[0]
-    if scores.shape != (8,) or not np.all((scores >= 0) & (scores <= 1)):
-        raise RuntimeError("Unexpected ODIR output")
+    if model == "retfound":
+        if [label[0] for label in LABELS] != retfound.CODES:
+            raise RuntimeError("Mismatched label order")
+        scores, thresholds, version = retfound.predict(lc, rc)
+        model_name = retfound.NAME
+    elif model == "odir":
+        scores = baseline(lx, rx)
+        thresholds = [label[2] for label in LABELS]
+        model_name, version = "ODIR-5K ConvNeXt-Small", "odir-274534dbcd"
+    else:
+        raise ValueError("Unknown paired model")
     findings = []
-    for score, (code, name, cutoff) in zip(scores[1:7], LABELS, strict=True):
+    for score, (code, name, _), cutoff in zip(scores, LABELS, thresholds, strict=True):
         hit = float(score) >= cutoff
         findings.append(PredictionFinding(
             id=str(uuid4()), code=code, class_name=name, model_score=float(score),
@@ -94,7 +110,7 @@ def classify(left, right, consent, created):
         quality_status="warning" if "warning" in (lq.status, rq.status) else "passed",
         quality_metrics=lq, right_quality_metrics=rq,
         analysis_status="flagged_for_review" if flagged else "completed",
-        model_name="ODIR-5K ConvNeXt-Small", model_version="odir-274534dbcd",
+        model_name=model_name, model_version=version,
         processing_time_ms=round((time.perf_counter()-started)*1000),
         is_demo=False, inference_mode="real", consent_to_store=consent, predictions=findings,
         summary_statement="Research scores apply to the pair. They cannot identify which eye is affected, confirm a diagnosis or rule out disease.",

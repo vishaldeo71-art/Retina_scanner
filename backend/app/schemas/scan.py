@@ -88,6 +88,7 @@ class ModelStatusResponse(BaseModel):
     supported_classes: List[str]
     gradcam_supported: bool
     foundation_adapters: List[FoundationAdapterInfo]
+    retfound_paired: Optional[Dict[str, Any]] = None
     message: str
 
 

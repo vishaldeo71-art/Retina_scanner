@@ -59,7 +59,20 @@ export interface ScanRecord {
   predictions: PredictionFinding[];
 }
 
+interface ExperimentMetrics {
+  auroc: number;
+  ap: number;
+  sensitivity: number;
+  specificity: number;
+}
+
 export interface ModelStatusResponse {
+  retfound_paired?: {
+    ready: boolean;
+    message: string;
+    version?: string;
+    evaluation?: { pairs: number; odir: Record<string,ExperimentMetrics>; retfound: Record<string,ExperimentMetrics> };
+  };
   backend_status: 'online' | 'offline';
   inference_mode: AppMode;
   active_model: string;

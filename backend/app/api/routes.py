@@ -2,7 +2,7 @@ import asyncio
 import base64
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 from uuid import uuid4
 
 from fastapi import (
@@ -218,15 +218,19 @@ async def create_scan(
 
 @router.post("/api/scans/paired", response_model=ScanRecord, dependencies=[Depends(enforce_rate_limit)])
 async def paired_scan(left: UploadFile, right: UploadFile, consent_to_store: bool = Form(False),
+                      model: Literal["odir", "retfound"] = Form("odir"),
                       store=Depends(scan_store)):
     from starlette.concurrency import run_in_threadpool
     from app.services.odir import classify
+    from app.services import retfound
+    if model == "retfound" and not retfound.status()["ready"]:
+        raise HTTPException(503, "RETFound-DINOv3 is unavailable. No substitute model was run.")
     if consent_to_store and not store.headers:
         raise HTTPException(401, "Sign in to save a paired report.")
     async with inference_lock:
         a, b = await _read_upload_bounded(left), await _read_upload_bounded(right)
         try:
-            record = await run_in_threadpool(classify, a, b, consent_to_store, datetime.now(timezone.utc).isoformat())
+            record = await run_in_threadpool(classify, a, b, consent_to_store, datetime.now(timezone.utc).isoformat(), model)
         except (ValueError, OSError) as error:
             raise HTTPException(422, str(error) if isinstance(error, ValueError) else "Cannot process this pair.") from error
     await store.save(record)

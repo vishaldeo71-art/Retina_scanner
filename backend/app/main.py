@@ -8,7 +8,9 @@ from app.services.inference import registry
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    from app.services import retfound
     registry.load_startup_model()
+    retfound.status()
     yield
 
 

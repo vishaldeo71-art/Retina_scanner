@@ -70,12 +70,14 @@ export const api = {
     return data;
   },
 
-  async pairedScan(left: File, right: File, save: boolean): Promise<ScanRecord> {
+  async pairedScan(left: File, right: File, save: boolean, model: 'odir' | 'retfound' = 'odir'): Promise<ScanRecord> {
     const form = new FormData();
     form.append('left', left);
     form.append('right', right);
+    form.append('model', model);
     form.append('consent_to_store', String(save));
     const { data } = await apiClient.post('/api/scans/paired', form, { timeout: 150000 });
+    if (model === 'retfound' && !data.model_version?.startsWith('retfound-')) throw new Error('Unexpected model');
     if (!data.right_quality_metrics || data.predictions?.length !== 6) throw new Error('Incomplete paired report');
     return data;
   },

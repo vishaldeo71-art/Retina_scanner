@@ -17,6 +17,27 @@ import { api } from '../services/api';
 import { DEMO_MODEL_METRICS } from '../data/demoFixtures';
 import type { ModelMetricsResponse } from '../types';
 
+function PairedComparison() {
+  const { backendOnline, modelStatus } = useApp();
+  const experiment = backendOnline ? modelStatus.retfound_paired : undefined;
+  const evaluation = experiment?.ready ? experiment.evaluation : undefined;
+  return <section className="surface-card p-6 text-left">
+    <div className="eyebrow">Paired-eye research</div>
+    <h2 className="my-2">RETFound-DINOv3 vs ODIR-5K</h2>
+    <p>{experiment?.message ?? (backendOnline?'Experimental model unavailable on this server.':'Waiting for model status.')}</p>
+    {evaluation && <>
+      <p className="my-3">Held-out pairs · {evaluation.pairs} · {experiment?.version}</p>
+      <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr>{['Condition','Model','AUROC','Average precision','Sensitivity','Specificity'].map(k=><th className="p-2" key={k}>{k}</th>)}</tr></thead>
+        <tbody>{Object.keys(evaluation.retfound).map(code=>(['odir','retfound'] as const).map(model=>{
+          const row=evaluation[model][code];
+          return <tr key={code+model}><td>{code}</td><td>{model==='odir'?'ODIR':'RETFound-DINOv3'}</td>{[row.auroc,row.ap,row.sensitivity,row.specificity].map((value,i)=><td key={i} className="p-2">{value.toFixed(3)}</td>)}</tr>
+        }))}</tbody>
+      </table></div>
+    </>}
+  </section>
+}
+
 export function ModelPerformancePage() {
   const { mode, backendOnline } = useApp();
   const [metrics, setMetrics] = useState<ModelMetricsResponse | null>(null);
@@ -41,6 +62,7 @@ export function ModelPerformancePage() {
       });
   }, [mode, backendOnline]);
 
+  if (mode === "real" && (!metrics || !metrics.evaluation_available)) return <PairedComparison/>;
   if (!metrics || !metrics.evaluation_available) {
     return (
       <div className="surface-card mx-auto max-w-3xl p-8 text-center">
@@ -64,6 +86,7 @@ export function ModelPerformancePage() {
 
   return (
     <div className="space-y-6">
+      {mode === "real" && <PairedComparison/>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="font-mono-tech text-xs uppercase tracking-wider text-[var(--text-secondary)]">

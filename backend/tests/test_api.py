@@ -167,3 +167,27 @@ def test_paired_research_report():
     assert TestClient(app).get(url).status_code == 404
     assert client.get(url + "/report").content.startswith(b"%PDF")
     assert client.delete(url).status_code == 200
+
+def test_paired_model_selection(monkeypatch):
+    from app.services import retfound
+    import json
+    import pytest
+    pair = {"left": ("left.png", _make_png_bytes(), "image/png"),
+            "right": ("right.png", _make_png_bytes(448, 448), "image/png")}
+    endpoint = "/api/scans/paired"
+    monkeypatch.setattr(retfound, "status", lambda: {"ready": False, "message": "test"})
+    assert client.post(endpoint, files=pair, data={"model": "retfound"}).status_code == 503
+    assert client.post(endpoint, files=pair, data={"model": "unknown"}).status_code == 422
+    assert client.get("/api/model/status").json()["retfound_paired"]["ready"] is False
+    with pytest.raises(ValueError):
+        retfound.parse_probe(json.dumps({"format": "wrong"}))
+    # Test dispatch only. These synthetic outputs are never benchmark results.
+    monkeypatch.setattr(retfound, "status", lambda: {"ready": True})
+    monkeypatch.setattr(retfound, "predict", lambda l, r: (np.arange(6)/6, [.5]*6, "retfound-test"))
+    result = client.post(endpoint, files=pair, data={"model": "retfound"})
+    assert result.status_code == 200, result.text[:120]
+    scan = result.json()
+    assert scan["model_version"] == "retfound-test"
+    assert scan["model_name"] == retfound.NAME
+    assert [item["flagged"] for item in scan["predictions"]] == [False]*3 + [True]*3
+    assert client.delete("/api/scans/" + scan["id"]).status_code == 200

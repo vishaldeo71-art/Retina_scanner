@@ -113,6 +113,7 @@ class ModelRegistry:
             self.load_error = f"Failed to load checkpoint: {exc}"
 
     def status(self) -> ModelStatusResponse:
+        from app.services import retfound
         return ModelStatusResponse(
             backend_status="online",
             inference_mode="real" if self.checkpoint_loaded else "demo",
@@ -123,6 +124,7 @@ class ModelRegistry:
             device=self.device,
             supported_classes=self.class_names or list(DEFAULT_CLASS_DESCRIPTIONS.keys()),
             gradcam_supported=self.checkpoint_loaded and self.grader is None,
+            retfound_paired=retfound.status(),
             foundation_adapters=[
                 FoundationAdapterInfo(
                     name="RETFound (ViT-Large)",

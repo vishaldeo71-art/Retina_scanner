@@ -29,15 +29,19 @@ function EyeInput({ side, file, select, busy }: {
 
 export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: boolean) => void }) {
   const { user } = useAuth();
-  const { backendOnline, addScanRecord, refreshStatus } = useApp();
+  const { backendOnline, addScanRecord, refreshStatus, modelStatus } = useApp();
   const [left, setLeft] = useState<File | null>(null);
   const [right, setRight] = useState<File | null>(null);
+  const [model, setModel] = useState<'odir' | 'retfound'>('odir');
+  const experiment = modelStatus.retfound_paired;
+  const ready = backendOnline && experiment?.ready === true;
+  const blocked = model === 'retfound' && !ready;
   const [save, setSave] = useState(false);
 
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const run = async () => {
-    if (!left || !right || busy) return;
+    if (!left || !right || blocked || busy) return;
     if (Math.max(left.size, right.size) > 15 * 1024 * 1024) {
       setError('Each photo must be 15 MB or smaller.');
       return;
@@ -45,7 +49,7 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
     setBusy(true);
     setError('');
     try {
-      const scan = await api.pairedScan(left, right, save);
+      const scan = await api.pairedScan(left, right, save, model);
       addScanRecord(scan);
       navigate('/dashboard/results/' + scan.id);
     } catch (e) {
@@ -63,6 +67,14 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
         <p>Use different photos from the same person, labelled by their left and right. Keep the dark borders and original orientation. JPEG or PNG, up to 6 megapixels and 15 MB each.</p>
         <p className="text-[var(--text-secondary)]">Checks patterns associated with diabetic retinopathy, glaucoma, cataract, age-related macular degeneration, hypertensive retinopathy and pathological myopia. Scores apply to the pair and cannot diagnose disease.</p>
       </div>
+      <fieldset className="surface-card p-5 text-sm" disabled={busy}>
+        <legend className="px-2 font-semibold">Paired analysis model</legend>
+        <div className="flex flex-wrap gap-5">
+          <label><input type="radio" name="pairedModel" checked={model==='odir'} onChange={()=>setModel('odir')}/> ODIR-5K · Default</label>
+          <label className={ready?'':'text-[var(--text-secondary)]'}><input type="radio" name="pairedModel" checked={model==='retfound'} disabled={!ready} onChange={()=>setModel('retfound')}/> RETFound-DINOv3 · {ready?'Experimental':'Unavailable'}</label>
+        </div>
+        <p className="mt-3 text-xs text-[var(--text-secondary)]">{backendOnline?experiment?.message ?? 'RETFound-DINOv3 is unavailable on this server.':'Waiting for the server to confirm model availability.'}</p>
+      </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <EyeInput side="Left" file={left} select={f => { setLeft(f); setError(''); }} busy={busy} />
         <EyeInput side="Right" file={right} select={f => { setRight(f); setError(''); }} busy={busy} />
@@ -85,7 +97,7 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <button type="button" disabled={!left || !right || busy || !backendOnline} onClick={run}
+      <button type="button" disabled={!left || !right || blocked || busy || !backendOnline} onClick={run}
         className="rounded-xl bg-[#00D4C8] px-5 py-3 text-sm font-semibold text-[#060B14] disabled:opacity-50">
         {busy ? 'Checking both eyes...' : backendOnline ? 'Generate paired report' : 'Waiting for server'}
       </button>
