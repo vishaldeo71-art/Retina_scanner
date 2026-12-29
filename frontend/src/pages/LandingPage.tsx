@@ -41,6 +41,24 @@ const chapters = [
 export function LandingPage() {
   const { user, enterGuestDemo } = useAuth();
   const navigate = useNavigate();
+  const [opening, setOpening] = useState(
+    () =>
+      !location.hash &&
+      !window.scrollY &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    if (!opening) return;
+    const skip = () => setOpening(false);
+    window.addEventListener('scroll', skip, { passive: true });
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    return () => {
+      window.removeEventListener('scroll', skip);
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
+    };
+  }, [opening]);
   const [active, setActive] = useState(0);
   const story = useRef<HTMLElement>(null);
   const eye = useRef<HTMLCanvasElement>(null);
@@ -63,6 +81,38 @@ export function LandingPage() {
   const [tag, title, accent, body] = chapters[active];
   return (
     <main className="atlas">
+      {opening && (
+        <div
+          className="aperture"
+          aria-hidden="true"
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) setOpening(false);
+          }}
+        >
+          <div className="optic-mark">
+            <svg
+              viewBox="0 0 240 150"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path pathLength="1" d="M10 75 Q120 -48 230 75 Q120 198 10 75Z" />
+              <circle
+                cx="120"
+                cy="75"
+                r="44"
+                strokeDasharray="1 4"
+                strokeWidth="9"
+              />
+              <circle cx="120" cy="75" r="31" />
+              <circle cx="120" cy="75" r="15" fill="currentColor" />
+            </svg>
+            <strong>
+              retina<span>scan</span>
+            </strong>
+          </div>
+        </div>
+      )}
       <section ref={story} className="journey">
         <div className="hero" data-scene={active}>
           <div className="night" aria-hidden="true" />

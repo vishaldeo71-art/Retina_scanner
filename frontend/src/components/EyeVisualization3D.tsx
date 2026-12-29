@@ -1,3 +1,4 @@
+import { createRetinalImpulse } from './retinalImpulse';
 import { useEffect, type RefObject } from 'react';
 
 type Vec = [number, number, number];
@@ -26,9 +27,13 @@ const shots = [
   [50, 51, 0.92, 0, 0, 50],
   [51, 48, 1.67, -36, 65, 50],
   [70, 51, 1.04, 0, 88, 68],
-  [50, 52, 3.05, 27, 155, 50],
+  [50, 50, 1.34, 8, 0, 50],
   [28, 51, 1.01, 0, 187, 31],
 ];
+function impulseAmount(p: number) {
+  return smooth(0.805, 0.853, p) - smooth(0.897, 0.945, p);
+}
+
 function camera(host: HTMLElement, p: number) {
   const frame = p * 8,
     index = Math.min(7, Math.floor(frame)),
@@ -51,11 +56,11 @@ function camera(host: HTMLElement, p: number) {
   set('eye-phone', phoneY, '%');
   set('zoom', size);
   set('roll', roll, 'deg');
-  set('tint', hue, 'deg');
+  set('tint', hue * (1 - impulseAmount(p)), 'deg');
   set('copy', cover);
   set('lead', 1 - smooth(0.055, 0.3, distance));
   set('travel', 1 - cover);
-  set('night', night);
+  set('night', Math.max(night, impulseAmount(p) * 0.91));
   set('scan', sweep);
   set('field', smooth(0.05, 0.22, p));
   set('pulse', smooth(0.2, 0.49, distance));
@@ -142,6 +147,7 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
       frame = 0,
       visible = true,
       previous = -1;
+    let impulse: ReturnType<typeof createRetinalImpulse> | undefined;
     let lastCamera = -1;
     function draw(time: number) {
       const p = progress,
@@ -209,6 +215,13 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
           1 + d * 2,
           1 + d * 2,
         );
+      }
+      const strength = impulseAmount(p);
+      const phase = (time / 1900 + (p - 0.805) * 5) % 1;
+      if (strength > 0) impulse ??= createRetinalImpulse();
+      if (strength === 1) {
+        impulse?.(ctx, phase, 1, yaw, pitch);
+        return;
       }
       const [cx, cy] = project([0, 0, 0]);
       halo(cx, cy, R * 1.29, '#000e14');
@@ -442,6 +455,15 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
           ctx.fillText(label, x, y);
         });
         ctx.globalAlpha = 1;
+      }
+      if (strength > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.globalAlpha = strength;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-700, -550, 1400, 1100);
+        ctx.restore();
+        impulse?.(ctx, phase, strength, yaw, pitch);
       }
     }
     let last = -100;

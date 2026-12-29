@@ -527,11 +527,11 @@
   color: #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .atlas figure {
-    animation: arrival 1.4s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
+  .atlas .aperture + .journey figure {
+    animation: arrival 1.05s 1.28s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
   }
-  .atlas .copy {
-    animation: unveil 0.85s 0.63s ease-out backwards;
+  .atlas .aperture + .journey .copy {
+    animation: unveil 0.65s 1.56s ease-out backwards;
   }
   @keyframes arrival {
     from {
@@ -659,5 +659,88 @@
   }
   .atlas figure {
     width: min(96vw, 45svh);
+  }
+}
+
+.atlas .aperture {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, #073832, #000e11 56%, #000708);
+  animation: openSite 2.28s both;
+}
+.optic-mark {
+  width: min(48vw, 235px);
+  text-align: center;
+  color: #78ffe3;
+  animation: expandOptic 2.05s both;
+}
+.optic-mark svg {
+  filter: drop-shadow(0 0 12px #45efca88);
+  width: 100%;
+}
+.optic-mark path {
+  stroke-dasharray: 1;
+  animation: traceOptic 0.86s ease-out both;
+}
+.optic-mark circle {
+  transform-origin: center;
+  animation: focusOptic 0.8s 0.14s both;
+}
+.optic-mark strong {
+  display: block;
+  letter-spacing: -0.06em;
+  font-size: clamp(26px, 5vw, 38px);
+  color: white;
+  animation: unveil 0.48s 0.42s backwards;
+}
+.optic-mark span {
+  color: #53edd0;
+}
+@keyframes traceOptic {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes focusOptic {
+  from {
+    opacity: 0;
+    transform: scale(0.05) rotate(-110deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes expandOptic {
+  0%,
+  58% {
+    transform: scale(1);
+  }
+  95%,
+  100% {
+    transform: scale(7);
+    opacity: 0;
+  }
+}
+@keyframes openSite {
+  0%,
+  57% {
+    opacity: 1;
+  }
+  84%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas .aperture {
+    display: none;
   }
 }
