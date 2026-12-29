@@ -71,8 +71,8 @@
 }
 .stage {
   flex: 1;
-  position: relative;
-  padding: 5vh 2vw;
+  position: static;
+  padding: 0;
 }
 .copy {
   position: relative;
@@ -128,16 +128,9 @@
 }
 
 .journey {
-  height: 540svh;
+  height: 850svh;
   position: relative;
   --progress: 0;
-}
-.hero:before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 72% 50%, #054353, #011819 60%);
-  opacity: var(--blueprint, 0);
 }
 .atlas header,
 .atlas footer {
@@ -218,15 +211,6 @@
 .atlas .nextScene {
   border-bottom: 1px solid #afffe4aa;
   padding: 12px 0;
-}
-.storytext {
-  animation: resolveText 0.44s ease-out;
-}
-@keyframes resolveText {
-  from {
-    opacity: 0.1;
-    transform: translateY(16px);
-  }
 }
 #research {
   padding: 12vh 8vw;
@@ -318,36 +302,362 @@
     font-size: 9px;
   }
 }
-@media (max-height: 610px) and (max-width: 800px) {
-  .hero {
-    height: auto;
-    min-height: 100svh;
+
+/* The sticky hero is the coordinate system for the camera and type. */
+.journey {
+  --copy: 1;
+  --lead: 1;
+  --travel: 0;
+  --tint: 0deg;
+  --pulse: 0;
+  --scan: 0;
+  --night: 0;
+  --field: 0;
+}
+.atlas .hero {
+  isolation: isolate;
+}
+.atlas header,
+.atlas footer {
+  z-index: 6;
+  opacity: calc(1 - var(--pulse));
+}
+.atlas :is(header, footer):is(:hover, :focus-within) {
+  opacity: 1;
+}
+.atlas .afterglow,
+.atlas .night,
+.atlas .scope,
+.atlas .sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.afterglow {
+  opacity: var(--field);
+  background: radial-gradient(
+    ellipse 62% 85% at var(--eye-x) var(--eye-y),
+    #168e85,
+    #052c31 48%,
+    #011718 85%
+  );
+  filter: hue-rotate(var(--tint));
+}
+.atlas .night {
+  background: #000;
+  opacity: var(--night);
+  z-index: 1;
+}
+.atlas .scope {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  opacity: max(var(--scan), var(--pulse));
+  overflow: hidden;
+}
+.scope i {
+  position: absolute;
+  width: min(75vw, 69svh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #8affef66;
+  transform: rotate(var(--spin));
+}
+.scope i:first-child {
+  width: min(84vw, 74svh);
+  background: repeating-conic-gradient(
+    #acfff9b0 0 0.18deg,
+    transparent 0.18deg 2deg
+  );
+  mask: radial-gradient(closest-side, transparent 97%, #000 97.2%);
+}
+.scope i:last-child {
+  width: min(105vw, 110svh);
+  border: 1px dashed #aaf2ff44;
+  border-block-color: transparent;
+}
+.atlas .sweep {
+  opacity: var(--scan);
+  z-index: 4;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    90deg,
+    #000 65%,
+    rgba(0, 0, 0, var(--travel)) 74%
+  );
+}
+.sweep i {
+  position: absolute;
+  top: calc(var(--eye-y) + var(--beam-offset) * min(60vw, 103svh));
+  left: -15%;
+  width: 130%;
+  height: 27svh;
+  transform: translateY(-50%) perspective(650px) rotateX(63deg);
+  background:
+    linear-gradient(#46faff55 1px, transparent 1px),
+    linear-gradient(90deg, #46faff55 1px, transparent 1px),
+    linear-gradient(transparent, #04dfff27, transparent);
+  background-size:
+    3vw 2.8svh,
+    3vw 2.8svh,
+    100% 100%;
+  mask: linear-gradient(transparent, #000 45%, transparent);
+}
+.sweep:after {
+  content: '';
+  position: absolute;
+  top: calc(var(--eye-y) + var(--beam-offset) * min(60vw, 103svh));
+  width: 100%;
+  height: 1px;
+  background: #bfffff;
+  box-shadow:
+    0 0 8px 2px cyan,
+    0 0 40px 8px #00dfff88;
+}
+.atlas figure {
+  position: absolute;
+  z-index: 3;
+  left: var(--eye-x, 71%);
+  top: var(--eye-y, 51%);
+  right: auto;
+  width: min(60vw, 103svh);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.atlas canvas {
+  pointer-events: auto;
+  transform: rotate(var(--roll, 0deg)) scale(var(--zoom, 1));
+  filter: hue-rotate(var(--tint));
+  mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent);
+}
+.atlas figcaption {
+  bottom: 0;
+  opacity: var(--lead);
+  pointer-events: auto;
+}
+.atlas .copy {
+  position: absolute;
+  z-index: 5;
+  left: 8%;
+  top: 51%;
+  transform: translateY(-50%);
+  width: 42%;
+  --dx: -15vw;
+  --dy: 5svh;
+}
+.atlas .storytext {
+  opacity: var(--copy);
+  transform: translate(
+    calc(var(--travel) * var(--dx)),
+    calc(var(--travel) * var(--dy))
+  );
+}
+.atlas .storytext small {
+  transform: translateY(calc(var(--travel) * -50px));
+}
+.atlas .storytext em {
+  display: inline-block;
+  transform: translateX(calc(var(--travel) * 8vw));
+  filter: hue-rotate(var(--tint));
+}
+.atlas .details {
+  opacity: var(--lead);
+  transform: translateY(calc((1 - var(--lead)) * 7svh));
+}
+.atlas .hero p {
+  color: #e1efed;
+  text-shadow: 0 1px 12px #001213;
+}
+.atlas [data-scene='1'] .copy {
+  left: 56%;
+  top: 49%;
+  --dx: 14vw;
+  --dy: -14svh;
+}
+.atlas [data-scene='2'] .copy {
+  inset: 0;
+  width: auto;
+  transform: none;
+  --dx: 0vw;
+  --dy: -14svh;
+}
+.atlas [data-scene='2'] .storytext {
+  position: absolute;
+  left: 5%;
+  top: 20%;
+}
+.atlas [data-scene='2'] h1 {
+  font-size: min(5.3vw, 10svh);
+}
+.atlas [data-scene='2'] .details {
+  position: absolute;
+  right: 4%;
+  bottom: 16%;
+  width: 21vw;
+}
+.atlas [data-scene='2'] p {
+  font-size: clamp(13px, 1.15vw, 18px);
+  margin-bottom: 10px;
+}
+.atlas [data-scene='3'] .copy {
+  left: 6%;
+  --dx: -5vw;
+  --dy: 22svh;
+}
+.atlas [data-scene='3'] p {
+  max-width: min(380px, 34vw);
+}
+.atlas [data-scene='4'] .copy {
+  left: 54%;
+  top: 54%;
+  --dx: 20vw;
+  --dy: 11svh;
+}
+.atlas [data-scene='4'] .begin {
+  background: #ffe1ba;
+}
+.atlas [data-scene='4'] em {
+  color: #ffe1ba;
+  filter: none;
+}
+.atlas [data-scene='4'] small {
+  color: #ffcaaf;
+}
+.atlas .timeline button[aria-current] {
+  color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .atlas figure {
+    animation: arrival 1.4s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
   }
-  .stage {
-    padding: 15px 0;
+  .atlas .copy {
+    animation: unveil 0.85s 0.63s ease-out backwards;
+  }
+  @keyframes arrival {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.32) rotate(-35deg);
+    }
+  }
+  @keyframes unveil {
+    from {
+      opacity: 0;
+      filter: blur(9px);
+      translate: 0 35px;
+    }
+  }
+}
+@media (max-width: 800px) {
+  .atlas .hero {
+    padding: 12px 5vw;
+  }
+  .atlas .sweep {
+    mask-image: none;
+  }
+  .atlas .sweep i,
+  .atlas .sweep:after {
+    top: calc(var(--eye-phone) + var(--beam-offset) * min(105vw, 50svh));
+  }
+  .atlas .stage {
+    padding: 0;
   }
   .atlas figure {
-    width: min(80vw, 40svh);
+    left: 50%;
+    top: var(--eye-phone, 68%);
+    width: min(105vw, 50svh);
   }
-  .atlas footer {
-    margin-top: 14px;
+  .atlas figcaption {
+    bottom: -6%;
+  }
+  .atlas .hero[data-scene] .copy {
+    inset: auto;
+    left: 6%;
+    top: 28%;
+    width: 88%;
+    max-width: none;
+    transform: translateY(-50%);
+  }
+  .atlas .hero:is([data-scene='1'], [data-scene='4']) .copy {
+    top: 71%;
+  }
+  .atlas .hero[data-scene] .details,
+  .atlas .hero[data-scene] .storytext {
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  .atlas .hero[data-scene] p {
+    max-width: 100%;
+    line-height: 1.4;
+    font-size: clamp(12px, 1.65svh, 16px);
+  }
+  .atlas .hero[data-scene='2'] .copy {
+    inset: 0;
+    transform: none;
+    width: 100%;
+  }
+  .atlas .hero[data-scene='2'] .storytext {
+    position: absolute;
+    left: 6%;
+    top: 12%;
+  }
+  .atlas .hero[data-scene='2'] h1 {
+    font-size: min(10vw, 5svh);
+    margin: 10px 0;
+  }
+  .atlas .hero[data-scene='2'] h1 br {
+    display: none;
+  }
+  .atlas .hero[data-scene='2'] em {
+    margin-left: 0.23em;
+  }
+  .atlas .hero[data-scene='2'] .details {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    bottom: 9%;
+    background: #000a;
+    padding: 6px;
+  }
+  .atlas [data-scene='2'] figcaption {
+    display: none;
+  }
+  .atlas .afterglow {
+    background: radial-gradient(
+      ellipse at 50% var(--eye-phone),
+      #0b8e87,
+      #03282b 47%,
+      #011215 85%
+    );
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .storytext {
-    animation: none;
+@media (max-height: 650px) and (max-width: 800px) {
+  .atlas .hero[data-scene] h1 {
+    font-size: 7svh;
+    margin: 6px 0;
+  }
+  .atlas .hero[data-scene] h1 br {
+    display: none;
+  }
+  .atlas .hero[data-scene] em {
+    margin-left: 0.2em;
+  }
+  .atlas .hero[data-scene] p {
+    font-size: 12px;
+  }
+  .atlas .hero[data-scene] .nextScene {
+    padding: 3px 0;
+  }
+  .atlas .hero[data-scene] .copy {
+    top: 30%;
+  }
+  .atlas .hero:is([data-scene='1'], [data-scene='4']) .copy {
+    top: 70%;
+  }
+  .atlas .hero[data-scene='2'] .copy {
+    top: 0;
+  }
+  .atlas figure {
+    width: min(96vw, 45svh);
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .atlas canvas {
-    animation: irisArrival 1.55s cubic-bezier(.18,.75,.22,1) both;
-  }
-  @keyframes irisArrival {
-    from { opacity: 0; transform: perspective(900px) translateZ(-650px) rotateY(-24deg); }
-    to { opacity: 1; transform: perspective(900px) translateZ(0) rotateY(0deg); }
-  }
-}
-.atlas header{z-index:3}
-.atlas figcaption{bottom:1%}
-@media (max-width:800px){.atlas figcaption{bottom:-4%}}

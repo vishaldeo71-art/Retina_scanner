@@ -13,25 +13,25 @@ const chapters = [
     'Explore retinal photographs with AI, check image quality, and turn model scores into readable research reports.',
   ],
   [
-    '01  /  Capture',
+    '02  /  Capture',
     'Bring it',
     'into focus.',
     'Start with a centered, unedited fundus photograph. Choose one eye for diabetic retinopathy grading or a left and right pair for six condition scores.',
   ],
   [
-    '02  /  Quality check',
+    '03  /  Quality check',
     'Across',
     'the image.',
     'Before analysis, the scanner checks resolution, sharpness, exposure and framing. If a photo fails, review the quality notes and try another image.',
   ],
   [
-    '03  /  Anatomy',
+    '04  /  Anatomy',
     'Inside',
     'the eye.',
     'Light passes through the cornea and pupil. The lens focuses it on the retina. Rotate this illustration to explore the layers. The model works from photos, not a 3D reconstruction.',
   ],
   [
-    '04  /  Research report',
+    '05  /  Research report',
     'From pixels',
     'to a report.',
     'Read model scores alongside quality notes, download a PDF, or sign in to save a scan to your private history. Demo scans use simulated findings.',
@@ -64,7 +64,17 @@ export function LandingPage() {
   return (
     <main className="atlas">
       <section ref={story} className="journey">
-        <div className="hero">
+        <div className="hero" data-scene={active}>
+          <div className="night" aria-hidden="true" />
+          <div className="afterglow" aria-hidden="true" />
+          <div className="scope" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="sweep" aria-hidden="true">
+            <i />
+          </div>
           <header>
             <button className="wordmark" onClick={() => jump(0)}>
               <Eye size={30} />
@@ -80,42 +90,50 @@ export function LandingPage() {
           </header>
           <div className="stage">
             <div className="copy">
-              <div key={active} className="storytext">
+              <div className="storytext">
                 <small>{tag}</small>
                 <h1>
                   {title}
                   <br />
                   <em>{accent}</em>
                 </h1>
-                <p>{body}</p>
               </div>
-              {active === 0 || active === 4 ? (
-                <div className="flex flex-wrap items-center gap-6">
-                  <Link
-                    className="begin"
-                    to={user ? '/dashboard/new-scan' : '/auth'}
-                  >
-                    Start scanning <ArrowRight size={18} />
-                  </Link>
+              <div className="details">
+                <p>{body}</p>
+                {active === 0 || active === 4 ? (
+                  <div className="flex flex-wrap items-center gap-6">
+                    <Link
+                      className="begin"
+                      to={user ? '/dashboard/new-scan' : '/auth'}
+                    >
+                      Start scanning <ArrowRight size={18} />
+                    </Link>
+                    <button
+                      onClick={() => {
+                        if (!user) enterGuestDemo();
+                        navigate('/dashboard');
+                      }}
+                    >
+                      {user ? 'Open dashboard' : 'Explore demo'}
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    onClick={() => {
-                      if (!user) enterGuestDemo();
-                      navigate('/dashboard');
-                    }}
+                    className="nextScene"
+                    onClick={() => jump(active + 1)}
                   >
-                    {user ? 'Open dashboard' : 'Explore demo'}
+                    {
+                      [
+                        '',
+                        'Check quality',
+                        'Explore anatomy',
+                        'View reporting',
+                      ][active]
+                    }{' '}
+                    <ArrowDown size={16} />
                   </button>
-                </div>
-              ) : (
-                <button className="nextScene" onClick={() => jump(active + 1)}>
-                  {
-                    ['', 'Check quality', 'Explore anatomy', 'View reporting'][
-                      active
-                    ]
-                  }{' '}
-                  <ArrowDown size={16} />
-                </button>
-              )}
+                )}
+              </div>
             </div>
             <figure>
               <EyeVisualization3D

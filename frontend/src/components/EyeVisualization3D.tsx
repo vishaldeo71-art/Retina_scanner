@@ -15,6 +15,62 @@ function ring(angle: number, r: number, z: number): Vec {
   return [Math.cos(angle) * r, Math.sin(angle) * r, z];
 }
 
+// Alternating stops are full-screen, text-free camera moves. The same
+// keyframes run in reverse when the visitor scrolls back up.
+const shots = [
+  // horizontal %, vertical %, magnification, roll, color shift, phone Y
+  [71, 51, 1, 0, 0, 68],
+  [50, 48, 3.35, -29, 24, 50],
+  [29, 51, 0.965, 0, 43, 31],
+  [50, 54, 1.42, 0, 0, 50],
+  [50, 51, 0.92, 0, 0, 50],
+  [51, 48, 1.67, -36, 65, 50],
+  [70, 51, 1.04, 0, 88, 68],
+  [50, 52, 3.05, 27, 155, 50],
+  [28, 51, 1.01, 0, 187, 31],
+];
+function camera(host: HTMLElement, p: number) {
+  const frame = p * 8,
+    index = Math.min(7, Math.floor(frame)),
+    t = smooth(
+      index % 2 === 0 ? 0.18 : 0,
+      index % 2 === 0 ? 1 : 0.82,
+      frame - index,
+    );
+  const [x, y, size, roll, hue, phoneY] = shots[index].map(
+    (v, i) => v + (shots[index + 1][i] - v) * t,
+  );
+  const distance = Math.abs(p * 4 - Math.round(p * 4));
+  const cover = 1 - smooth(0.1, 0.36, distance);
+  const night = smooth(0.265, 0.36, p) - smooth(0.57, 0.68, p);
+  const sweep = smooth(0.32, 0.37, p) - smooth(0.54, 0.6, p);
+  const set = (key: string, value: number, unit = '') =>
+    host.style.setProperty('--' + key, value + unit);
+  set('eye-x', x, '%');
+  set('eye-y', y, '%');
+  set('eye-phone', phoneY, '%');
+  set('zoom', size);
+  set('roll', roll, 'deg');
+  set('tint', hue, 'deg');
+  set('copy', cover);
+  set('lead', 1 - smooth(0.055, 0.3, distance));
+  set('travel', 1 - cover);
+  set('night', night);
+  set('scan', sweep);
+  set('field', smooth(0.05, 0.22, p));
+  set('pulse', smooth(0.2, 0.49, distance));
+  // The sheet follows the projected scan line, including the camera zoom.
+
+  set(
+    'beam-offset',
+    ((2.35 * smooth(0.36, 0.64, p) - 1.175) * 456 * size) / 1400,
+  );
+
+  set('spin', p * 450, 'deg');
+  const copy = host.querySelector<HTMLElement>('.copy');
+  if (copy) copy.inert = cover < 0.05;
+}
+
 export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
   useEffect(() => {
     const host = story.current!,
@@ -86,12 +142,13 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
       frame = 0,
       visible = true,
       previous = -1;
+    let lastCamera = -1;
     function draw(time: number) {
       const p = progress,
         blue = smooth(0.31, 0.63, p) - smooth(0.81, 0.98, p),
         open = smooth(0.55, 0.74, p) - smooth(0.81, 0.98, p);
-      const scan = smooth(0.285, 0.34, p) - smooth(0.585, 0.635, p);
-      const line = 2.35 * smooth(0.31, 0.61, p) - 1.175;
+      const scan = smooth(0.34, 0.39, p) - smooth(0.57, 0.615, p);
+      const line = 2.35 * smooth(0.36, 0.64, p) - 1.175;
       const idle = reduced.matches ? 0 : Math.sin(time * 0.00065);
       const R =
         430 +
@@ -100,7 +157,7 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
         174 * open +
         idle * 4;
       const a =
-        yaw - 0.095 - 0.35 * Math.sin(p * tau) - 1.38 * open + 0.035 * idle;
+        yaw - 0.095 - 0.32 * Math.sin(p * tau * 2) - 1.04 * open + 0.035 * idle;
       const b = pitch + 0.05 + 0.16 * Math.sin(p * tau * 2) + 0.08 * open;
       const c = Math.cos(a),
         s = Math.sin(a),
@@ -119,7 +176,10 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
       ctx.setTransform(1, 0, 0, 1, 700, 550);
       ctx.clearRect(-700, -550, 1400, 1100);
       host.style.setProperty('--progress', String(p));
-      host.style.setProperty('--blueprint', String(blue));
+      if (lastCamera !== p) {
+        camera(host, p);
+        lastCamera = p;
+      }
       function path(vertices: Vec[], color: string, width = 1) {
         ctx.beginPath();
         vertices.forEach(([x, y], i) =>
@@ -392,7 +452,9 @@ export function EyeVisualization3D({ story, canvasRef, onChapter }: Props) {
         progress =
           reduced.matches || !moving
             ? target
-            : progress + (target - progress) * Math.min(1, (time - last) / 85);
+            : progress +
+              (target - progress) *
+                (1 - Math.exp(-Math.min(65, time - last) / 80));
         const chapter = Math.round(progress * 4);
         if (chapter !== previous) {
           previous = chapter;
