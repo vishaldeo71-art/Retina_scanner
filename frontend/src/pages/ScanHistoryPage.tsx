@@ -1,3 +1,4 @@
+import { PageHead } from '../layouts/DashboardLayout';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -17,7 +18,10 @@ const PAGE_SIZE = 6;
 export function ScanHistoryPage() {
   const { scans, backendOnline, removeScanRecord } = useApp();
   const [search, setSearch] = useState('');
-  const [findingFilter, setFindingFilter] = useState('ALL');
+  const params = new URLSearchParams(window.location.search);
+  const [findingFilter, setFindingFilter] = useState(
+    params.get('filter') || 'ALL',
+  );
   const [dateFilter, setDateFilter] = useState('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [page, setPage] = useState(1);
@@ -38,9 +42,13 @@ export function ScanHistoryPage() {
         if (dateFilter && !s.created_at.startsWith(dateFilter)) {
           return false;
         }
+        if (findingFilter === 'review')
+          return s.analysis_status === 'flagged_for_review';
+        if (['passed', 'rejected'].includes(findingFilter))
+          return s.quality_status === findingFilter;
         if (findingFilter !== 'ALL') {
           const hasFinding = s.predictions.some(
-            (p) => p.flagged && p.code === findingFilter
+            (p) => p.flagged && p.code === findingFilter,
           );
           if (!hasFinding) return false;
         }
@@ -77,27 +85,18 @@ export function ScanHistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-2xl font-bold">Scan History</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Search, filter, inspect, or delete your screening records.
-          </p>
-        </div>
-        <Link
-          to="/dashboard/new-scan"
-          className="rounded-xl bg-[#00D4C8] px-4 py-2 text-xs font-semibold text-[#060B14]"
-        >
-          New Scan
-        </Link>
-      </div>
-
+      <PageHead
+        tag="Scan library"
+        title="My scans"
+        description="Find a scan, review results, or download a report."
+      />
       {/* Filters */}
       <div className="surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-secondary)]" />
           <input
             type="search"
+            autoFocus={params.has('search')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -129,11 +128,17 @@ export function ScanHistoryPage() {
           aria-label="Filter by flagged finding"
           className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-xs outline-none focus:border-[#00D4C8]"
         >
-          <option value="ALL">All Flagged Findings</option>
-          <option value="DR">DR — Diabetic Retinopathy</option>
-          <option value="ARMD">ARMD — Macular Degeneration</option>
-          <option value="ODC">ODC — Optic Disc Cupping</option>
-          <option value="MH">MH — Media Haze</option>
+          <option value="ALL">All scans</option>
+          <option value="review">Flagged for review</option>
+          <option value="passed">Quality passed</option>
+          <option value="rejected">Quality rejected</option>
+          {Array.from(
+            new Set(scans.flatMap((s) => s.predictions.map((p) => p.code))),
+          ).map((c) => (
+            <option key={c} value={c}>
+              {c} flagged
+            </option>
+          ))}
         </select>
 
         <select
@@ -149,6 +154,9 @@ export function ScanHistoryPage() {
 
       {/* Table */}
       <div className="surface-card overflow-x-auto">
+        <h3 className="p-5">
+          {filtered.length} {filtered.length === 1 ? 'scan' : 'scans'}
+        </h3>
         {currentItems.length === 0 ? (
           <div className="p-10 text-center text-sm text-[var(--text-secondary)]">
             No matching scan records found.
@@ -170,14 +178,19 @@ export function ScanHistoryPage() {
               {currentItems.map((scan) => {
                 const flagged = scan.predictions.filter((p) => p.flagged);
                 return (
-                  <tr key={scan.id} className="hover:bg-[var(--bg-secondary)]/40">
+                  <tr
+                    key={scan.id}
+                    className="hover:bg-[var(--bg-secondary)]/40"
+                  >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        {scan.image_url && <img
-                          src={scan.image_url}
-                          alt={scan.image_name}
-                          className="h-10 w-10 rounded-lg border border-[var(--border-subtle)] object-cover"
-                        />}
+                        {scan.image_url && (
+                          <img
+                            src={scan.image_url}
+                            alt={scan.image_name}
+                            className="h-10 w-10 rounded-lg border border-[var(--border-subtle)] object-cover"
+                          />
+                        )}
                         <div>
                           <p className="font-medium">{scan.image_name}</p>
                           <p className="font-mono-tech text-[11px] text-[var(--text-secondary)]">
@@ -189,11 +202,15 @@ export function ScanHistoryPage() {
                     <td className="font-mono-tech px-4 py-3 text-[var(--text-secondary)]">
                       {new Date(scan.created_at).toLocaleString()}
                     </td>
-                    <td className="font-mono-tech px-4 py-3">{scan.model_version}</td>
-                    <td className="px-4 py-3 uppercase">{scan.quality_status}</td>
+                    <td className="font-mono-tech px-4 py-3">
+                      {scan.model_version}
+                    </td>
+                    <td className="px-4 py-3 uppercase">
+                      {scan.quality_status}
+                    </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`rounded-full px-2 py-0.5 font-mono-tech text-[11px] ${
+                        className={`inline-block rounded-lg px-2 py-0.5 font-mono-tech text-[11px] ${
                           scan.analysis_status === 'flagged_for_review'
                             ? 'bg-[#F59E0B]/15 text-[#F59E0B]'
                             : scan.analysis_status === 'recapture_required'
@@ -253,7 +270,8 @@ export function ScanHistoryPage() {
       {/* Pagination */}
       <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
         <span>
-          Showing {currentItems.length} of {filtered.length} records
+          Showing {currentItems.length} of {filtered.length}{' '}
+          {filtered.length === 1 ? 'record' : 'records'}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -281,7 +299,10 @@ export function ScanHistoryPage() {
       {/* Confirmation Dialog */}
       <dialog ref={deleteDialogRef} aria-labelledby="delete-dialog-title">
         <div className="p-6">
-          <h1 id="delete-dialog-title" className="font-display text-lg font-bold">
+          <h1
+            id="delete-dialog-title"
+            className="font-display text-lg font-bold"
+          >
             Delete scan record?
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
