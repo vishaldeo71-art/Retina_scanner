@@ -45,7 +45,7 @@ export function ResultsPage() {
     if (local?.image_url) {
       setScan(local);
       if (local.predictions.length > 0) {
-        setSelectedClass(local.predictions[0].code);
+        setSelectedClass(previous => local.predictions.some(p => p.code === previous) ? previous : (local.predictions.find(p => p.flagged) ?? local.predictions[0]).code);
       }
       return;
     }
@@ -76,7 +76,9 @@ export function ResultsPage() {
     );
   }
 
-  const hasHeatmap = Boolean(scan.heatmap_url);
+  const target = scan.predictions.find(p => p.code === selectedClass);
+  const activeMap = target?.heatmap_url || scan.heatmap_url;
+  const hasHeatmap = Boolean(activeMap);
 
   const accent = resolvedTheme === 'dark' ? '#30d1b2' : '#007462';
   const neutral = resolvedTheme === 'dark' ? ['#6b7b90', '#55647a', '#3f4c5e'] : ['#64748b', '#94a3b8', '#cbd5e1'];
@@ -96,10 +98,10 @@ export function ResultsPage() {
   ];
 
   const handleDownloadHeatmap = () => {
-    if (!scan.heatmap_url) return;
+    if (!activeMap) return;
     const a = document.createElement('a');
-    a.href = scan.heatmap_url;
-    a.download = `${scan.id}_heatmap_${selectedClass || 'gradcam'}.png`;
+    a.href = activeMap;
+    a.download = `${scan.id}_heatmap_${selectedClass || 'DR'}.png`;
     a.click();
   };
 
@@ -201,21 +203,21 @@ export function ResultsPage() {
                 alt="Original retinal photograph"
                 className="h-full w-full object-contain"
               />
-              {hasHeatmap && scan.heatmap_url && viewMode === 'overlay' && (
+              {hasHeatmap && activeMap && viewMode === 'overlay' && (
                 <img
-                  src={scan.heatmap_url}
+                  src={activeMap}
                   alt="AI attribution heatmap overlay"
                   style={{ opacity: heatmapOpacity }}
                   className="pointer-events-none absolute inset-0 h-full w-full object-contain mix-blend-screen"
                 />
               )}
-              {hasHeatmap && scan.heatmap_url && viewMode === 'compare' && (
+              {hasHeatmap && activeMap && viewMode === 'compare' && (
                 <div
                   className="pointer-events-none absolute inset-0 overflow-hidden"
                   style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
                 >
                   <img
-                    src={scan.heatmap_url}
+                    src={activeMap}
                     alt="Heatmap comparison layer"
                     style={{ opacity: heatmapOpacity }}
                     className="h-full w-full object-contain mix-blend-screen"
@@ -290,8 +292,14 @@ export function ResultsPage() {
               )}
 
               <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                Attribution maps show approximate model influence for the selected
-                target class and do not establish clinical lesion locations.
+                {scan.is_demo ? 'Simulated illustration.' : scan.dr_grade || target?.heatmap_url ? (
+                  <>
+                    <strong>Score sensitivity · {target?.class_name ?? 'DR grade'}</strong><br />
+                    {target?.description} Each 3 × 3 grid shows what happened when the model reran with one tile covered.
+                    Amber means the score fell, blue means it rose. Brightness is relative to the largest change on this map.
+                    {scan.right_quality_metrics && ' Left photo first, right photo second.'} This does not locate lesions.
+                  </>
+                ) : 'Attribution is approximate and does not locate lesions.'}
               </p>
             </div>
           ) : (
@@ -540,9 +548,9 @@ export function ResultsPage() {
             alt="Fullscreen retinal scan"
             className="max-h-full max-w-full object-contain"
           />
-          {hasHeatmap && scan.heatmap_url && viewMode !== 'original' && (
+          {hasHeatmap && activeMap && viewMode !== 'original' && (
             <img
-              src={scan.heatmap_url}
+              src={activeMap}
               alt="Fullscreen attribution overlay"
               style={{ opacity: heatmapOpacity }}
               className="pointer-events-none absolute inset-4 m-auto max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] object-contain mix-blend-screen"

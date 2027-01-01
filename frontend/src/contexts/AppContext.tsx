@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useAuth } from './AuthContext';
+
 import { api } from '../services/api';
 import { DEMO_MODEL_STATUS, DEMO_SCANS } from '../data/demoFixtures';
 import type { AppMode, ModelStatusResponse, ScanRecord } from '../types';
@@ -21,8 +21,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const [mode, setMode] = useState<AppMode>(user ? 'real' : 'demo');
+  const [mode, setMode] = useState<AppMode>('real');
   return <DashboardState key={mode} mode={mode} setMode={setMode}>{children}</DashboardState>;
 }
 

@@ -140,6 +140,8 @@ def test_aptos_real_mode():
             grade = scan["dr_grade"]
             assert grade["grade"] in range(5)
             assert not scan["is_demo"] and not scan["predictions"]
+            assert scan["heatmap_url"].startswith("data:image/png;base64,")
+            assert "cutoffs" in scan["summary_statement"]
             scores.append(grade["raw_score"])
             assert api.get(f"/api/scans/{scan['id']}/report").content.startswith(b"%PDF")
         assert scores[0] != scores[1]
@@ -162,10 +164,12 @@ def test_paired_research_report():
     assert not scan["dr_grade"] and not scan["is_demo"]
     assert [p["code"] for p in scan["predictions"]] == ["DR","G","C","AMD","H","M"]
     for finding in scan["predictions"]:
+        assert finding["heatmap_url"].startswith("data:image/png;base64,")
         assert finding["flagged"] == (finding["model_score"] >= finding["threshold"])
     url = "/api/scans/" + scan["id"]
     assert TestClient(app).get(url).status_code == 404
-    assert client.get(url + "/report").content.startswith(b"%PDF")
+    report = client.get(url + "/report").content
+    assert report.startswith(b"%PDF") and b"/Count 2" in report
     assert client.delete(url).status_code == 200
 
 def test_paired_model_selection(monkeypatch):
@@ -191,3 +195,15 @@ def test_paired_model_selection(monkeypatch):
     assert scan["model_name"] == retfound.NAME
     assert [item["flagged"] for item in scan["predictions"]] == [False]*3 + [True]*3
     assert client.delete("/api/scans/" + scan["id"]).status_code == 200
+
+def test_occlusion_alignment_and_sign():
+    from app.services.occlusion import sensitivity, explain
+    a = np.ones((1, 3, 384, 384), dtype=np.float32)
+    def score(l, r):
+        return np.array([l[0,0,0,0], -r[0,0,383,0]])
+    delta = sensitivity((a, a), score, score(a, a), mirrored=True)
+    assert np.count_nonzero(delta) == 2
+    assert delta[0,0,0] == 1 and delta[1,2,5] == -1
+    assert "lowered" in explain(delta[0])
+    assert "right photo, bottom right tile raised" in explain(delta[1])
+    assert np.all(a == 1)

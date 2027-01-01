@@ -176,14 +176,14 @@ async def create_scan(
         # Serialize CPU inference on the small Render worker without blocking health checks.
         from starlette.concurrency import run_in_threadpool
         async with inference_lock:
-            grade, elapsed = await run_in_threadpool(registry.grader.predict, raw)
+            grade, elapsed, overlay, summary = await run_in_threadpool(registry.grader.predict, raw)
         record = ScanRecord(
             id=scan_id, created_at=now_iso, image_name=safe_name, image_url=image_data_url,
             quality_status=quality.status, quality_metrics=quality, analysis_status="completed",
             model_name="APTOS EfficientNet-B0 x5", model_version=registry.model_version,
             processing_time_ms=elapsed, inference_mode="real", is_demo=False,
             consent_to_store=consent_to_store, dr_grade=grade, predictions=[],
-            summary_statement="Experimental diabetic retinopathy grade only. This model can miss disease. Do not use it for diagnosis or care decisions.",
+            heatmap_url=overlay, summary_statement=summary,
         )
         await store.save(record)
         return record

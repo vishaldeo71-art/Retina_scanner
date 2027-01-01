@@ -72,6 +72,9 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
     # Optional embedded images (when PNG/JPEG)
     orig_buf = _decode_data_url_image(scan.image_url)
     heat_buf = _decode_data_url_image(scan.heatmap_url)
+    sensitivity_report = not scan.is_demo and heat_buf and (scan.dr_grade or any(p.heatmap_url for p in scan.predictions))
+    if sensitivity_report:
+        heat_buf = None
     if orig_buf or heat_buf:
         y -= 0.1 * inch
         from reportlab.lib.utils import ImageReader
@@ -169,5 +172,36 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
     )
 
     c.showPage()
+    if sensitivity_report:
+        from reportlab.lib.utils import simpleSplit
+        c.setFillColor(colors.HexColor("#0F172A"))
+        c.setFont("Helvetica-Bold", 16)
+        c.drawString(46, 747, "How the model reached these scores")
+        c.setFont("Helvetica", 9)
+        y = 725
+        for text in (scan.summary_statement,
+                     "Each tile was covered separately and the score recomputed. Amber means covering it lowered the score. Blue means it raised the score. Brightness is relative within each map. Masks can introduce artifacts. These maps do not identify lesions."):
+            for line in simpleSplit(text, "Helvetica", 9, 510):
+                c.drawString(46, y, line)
+                y -= 12
+            y -= 6
+        if scan.dr_grade:
+            c.drawImage(ImageReader(_decode_data_url_image(scan.heatmap_url)), 46, 220, 510, 380, preserveAspectRatio=True)
+        else:
+            c.drawString(46, y, "Left photo first, right photo second. Each score applies to the pair.")
+            y -= 14
+            for item in scan.predictions:
+                if not item.heatmap_url:
+                    continue
+                c.drawImage(ImageReader(_decode_data_url_image(item.heatmap_url)), 46, y-76, 152, 76)
+                c.setFont("Helvetica-Bold", 10)
+                c.drawString(212, y-16, item.class_name)
+                c.setFont("Helvetica", 9)
+                c.drawString(212, y-31, f"Score {item.model_score:.4f} / cutoff {item.threshold:.4f}  -  {item.interpretation}")
+                for i, line in enumerate(simpleSplit(item.description, "Helvetica", 9, 345)):
+                    c.drawString(212, y-48-i*12, line)
+                y -= 88
+        c.drawString(46, 35, "Research use only. Review with a qualified eye care professional.   |   " + scan.id)
+        c.showPage()
     c.save()
     return buffer.getvalue()

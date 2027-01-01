@@ -17,6 +17,7 @@ from PIL import Image
 from app.schemas.scan import PredictionFinding, ScanRecord
 from app.services.aptos_weights import ROOT
 from app.services.image_validator import validate_retinal_image
+from app.services.occlusion import sensitivity, heatmap, explain
 from .fundus_check import check_fundus
 from .preprocess import crop_fundus, jpeg_roundtrip, to_left_orientation
 
@@ -92,6 +93,10 @@ def classify(left, right, consent, created, model="odir"):
         model_name, version = "ODIR-5K ConvNeXt-Small", "odir-274534dbcd"
     else:
         raise ValueError("Unknown paired model")
+    if model == "odir":
+        maps = sensitivity((lx, rx), baseline, scores, mirrored=True)
+    else:
+        maps = sensitivity((lc, rc), lambda a, b: retfound.predict(a, b)[0], scores)
     findings = []
     for score, (code, name, _), cutoff in zip(scores, LABELS, thresholds, strict=True):
         hit = float(score) >= cutoff
@@ -99,11 +104,15 @@ def classify(left, right, consent, created, model="odir"):
             id=str(uuid4()), code=code, class_name=name, model_score=float(score),
             threshold=cutoff, flagged=hit,
             interpretation="At or above cutoff" if hit else "Below cutoff",
-            description="Uncalibrated score for the pair. Cannot localize a finding to one eye.",
+            heatmap_url=heatmap(maps[len(findings)], (768, 384)),
+            description=explain(maps[len(findings)]),
         ))
     preview = BytesIO()
     Image.fromarray(np.concatenate([lc, rc], axis=1)).save(preview, "JPEG", quality=95)
     flagged = any(p.flagged for p in findings)
+    hits = [f"{p.class_name} ({p.model_score:.4f} vs {p.threshold:.4f})" for p in findings if p.flagged]
+    summary = ("At or above cutoff: " + ", ".join(hits) + "." if hits else "All six scores fell below their cutoffs.")
+    focus = next((p for p in findings if p.flagged), findings[0])
     return ScanRecord(
         id=str(uuid4()), created_at=created, image_name="Left and right fundus photos",
         image_url="data:image/jpeg;base64," + base64.b64encode(preview.getvalue()).decode(),
@@ -113,5 +122,6 @@ def classify(left, right, consent, created, model="odir"):
         model_name=model_name, model_version=version,
         processing_time_ms=round((time.perf_counter()-started)*1000),
         is_demo=False, inference_mode="real", consent_to_store=consent, predictions=findings,
-        summary_statement="Research scores apply to the pair. They cannot identify which eye is affected, confirm a diagnosis or rule out disease.",
+        heatmap_url=focus.heatmap_url,
+        summary_statement=summary + " These uncalibrated scores apply to both photos together. They cannot identify an affected eye, confirm a diagnosis or rule out disease.",
     )

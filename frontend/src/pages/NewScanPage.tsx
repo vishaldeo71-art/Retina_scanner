@@ -39,7 +39,7 @@ import { useAuth } from '../contexts/AuthContext';
 export function NewScanPage() {
   const { user } = useAuth();
   const [pairBusy, setPairBusy] = useState(false);
-  const [paired, setPaired] = useState(false);
+  const [paired, setPaired] = useState(true);
   const {
     mode,
     setMode,
