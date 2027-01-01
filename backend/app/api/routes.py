@@ -6,7 +6,7 @@ from typing import Dict, List, Literal, Optional
 from uuid import uuid4
 
 from fastapi import (
-    APIRouter,
+    APIRouter, BackgroundTasks,
     Depends,
     File,
     Form,
@@ -92,10 +92,14 @@ async def create_scan(
     if consent_to_store and (not store.headers or mode != "real"):
         raise HTTPException(400, "Storage requires a signed-in account and real mode.")
     raw = await _read_upload_bounded(file)
+    return await process_single(raw, file.filename, mode, consent_to_store, model_track, store)
+
+
+async def process_single(raw, filename, mode, consent_to_store, model_track, store):
     quality = validate_retinal_image(raw)
     scan_id = str(uuid4())
     now_iso = datetime.now(timezone.utc).isoformat()
-    safe_name = Path(file.filename or "retinal_upload.png").name
+    safe_name = Path(filename or "retinal_upload.png").name
 
     image_data_url = (
         f"data:image/{quality.format.lower() if quality.format in ('JPEG', 'PNG') else 'png'};base64,"
@@ -220,15 +224,19 @@ async def create_scan(
 async def paired_scan(left: UploadFile, right: UploadFile, consent_to_store: bool = Form(False),
                       model: Literal["odir", "retfound"] = Form("odir"),
                       store=Depends(scan_store)):
-    from starlette.concurrency import run_in_threadpool
-    from app.services.odir import classify
     from app.services import retfound
     if model == "retfound" and not retfound.status()["ready"]:
         raise HTTPException(503, "RETFound-DINOv3 is unavailable. No substitute model was run.")
     if consent_to_store and not store.headers:
         raise HTTPException(401, "Sign in to save a paired report.")
+    a, b = await _read_upload_bounded(left), await _read_upload_bounded(right)
+    return await process_pair(a, b, consent_to_store, model, store)
+
+
+async def process_pair(a, b, consent_to_store, model, store):
+    from starlette.concurrency import run_in_threadpool
+    from app.services.odir import classify
     async with inference_lock:
-        a, b = await _read_upload_bounded(left), await _read_upload_bounded(right)
         try:
             record = await run_in_threadpool(classify, a, b, consent_to_store, datetime.now(timezone.utc).isoformat(), model)
         except (ValueError, OSError) as error:
@@ -354,3 +362,56 @@ async def get_analytics(store = Depends(scan_store)):
         ],
         recent_scans=sorted(items, key=lambda x: x.created_at, reverse=True)[:5],
     )
+
+# Single-worker Render service. Keep only job metadata after the upload is processed.
+_jobs = {}
+
+
+async def _finish_job(key, operation, args):
+    try:
+        result = await operation(*args)
+        _jobs[key] = result.id
+    except HTTPException as exc:
+        _jobs[key] = (exc.status_code, exc.detail)
+    except Exception:
+        _jobs[key] = (503, "Analysis failed. No substitute result was generated.")
+    asyncio.get_running_loop().call_later(900, _jobs.pop, key, None)
+
+
+@router.post("/api/analysis", status_code=202, dependencies=[Depends(enforce_rate_limit)])
+async def start_analysis(tasks: BackgroundTasks, file: UploadFile | None = None,
+                         left: UploadFile | None = None, right: UploadFile | None = None,
+                         consent_to_store: bool = Form(False), model_track: str = Form("efficientnet_b0"),
+                         model: Literal["odir", "retfound"] = Form("odir"), store=Depends(scan_store)):
+    from app.services import retfound
+    if consent_to_store and not store.headers:
+        raise HTTPException(401, "Sign in to save a report.")
+    if any(value is None for value in _jobs.values()):
+        raise HTTPException(429, "The scan worker is busy. Please try again in a few minutes.")
+    if file and not (left or right) and model == "odir":
+        operation = process_single
+        args = (await _read_upload_bounded(file), file.filename, "real", consent_to_store, model_track, store)
+    elif left and right and not file:
+        if model == "retfound" and not retfound.status()["ready"]:
+            raise HTTPException(503, "RETFound is unavailable. No substitute model was run.")
+        operation = process_pair
+        args = (await _read_upload_bounded(left), await _read_upload_bounded(right), consent_to_store, model, store)
+    else:
+        raise HTTPException(422, "Choose one photo or a left and right pair.")
+    if any(value is None for value in _jobs.values()):
+        raise HTTPException(429, "The scan worker is busy. Try again shortly.")
+    key = (store.owner, str(uuid4()))
+    _jobs[key] = None
+    tasks.add_task(_finish_job, key, operation, args)
+    return {"job": key[1]}
+
+
+@router.get("/api/analysis/{job}")
+async def analysis_status(job: str, store=Depends(scan_store)):
+    key = (store.owner, job)
+    if key not in _jobs:
+        raise HTTPException(404, "Analysis expired or the server restarted. Please resubmit.")
+    value = _jobs[key]
+    if isinstance(value, tuple):
+        raise HTTPException(*value)
+    return {"scan_id": value}

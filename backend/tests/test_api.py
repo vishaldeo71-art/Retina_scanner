@@ -207,3 +207,14 @@ def test_occlusion_alignment_and_sign():
     assert "lowered" in explain(delta[0])
     assert "right photo, bottom right tile raised" in explain(delta[1])
     assert np.all(a == 1)
+
+def test_private_analysis_job():
+    pair = {"left": ("l.png", _make_png_bytes(), "image/png"),
+            "right": ("r.png", _make_png_bytes(), "image/png")}
+    res = client.post("/api/analysis", files=pair)
+    assert res.status_code == 202
+    url = "/api/analysis/" + res.json()["job"]
+    assert TestClient(app).get(url).status_code == 404
+    assert client.get(url).status_code == 422
+    assert client.post("/api/analysis", files=pair, data={"model":"retfound"}).status_code == 503
+    assert client.post("/api/analysis", files=pair, data={"consent_to_store":"true"}).status_code == 401

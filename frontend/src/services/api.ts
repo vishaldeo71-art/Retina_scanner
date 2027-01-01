@@ -28,6 +28,22 @@ apiClient.interceptors.request.use(async (config) => {
   return config;
 });
 
+async function realAnalysis(form: FormData): Promise<ScanRecord> {
+  const { data } = await apiClient.post('/api/analysis', form);
+  if (!data.job) throw new Error('Missing analysis job');
+  const deadline = Date.now() + 12 * 60_000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    const status = await apiClient.get('/api/analysis/' + data.job);
+    if (status.data.scan_id) {
+      const result = await apiClient.get<ScanRecord>('/api/scans/' + status.data.scan_id);
+      if (result.data.is_demo || result.data.inference_mode !== 'real') throw new Error('Expected real analysis');
+      return result.data;
+    }
+  }
+  throw new Error('Analysis timed out');
+}
+
 export const api = {
   async getHealth(): Promise<{ status: string; version: string }> {
     const { data } = await apiClient.get('/health');
@@ -64,6 +80,7 @@ export const api = {
     if (options.modelTrack) {
       form.append('model_track', options.modelTrack);
     }
+    if (options.mode === 'real') return realAnalysis(form);
     const { data } = await apiClient.post('/api/scans', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -76,7 +93,7 @@ export const api = {
     form.append('right', right);
     form.append('model', model);
     form.append('consent_to_store', String(save));
-    const { data } = await apiClient.post('/api/scans/paired', form, { timeout: 150000 });
+    const data = await realAnalysis(form);
     if (model === 'retfound' && !data.model_version?.startsWith('retfound-')) throw new Error('Unexpected model');
     if (!data.right_quality_metrics || data.predictions?.length !== 6) throw new Error('Incomplete paired report');
     return data;

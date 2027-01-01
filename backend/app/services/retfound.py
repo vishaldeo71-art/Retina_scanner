@@ -23,9 +23,11 @@ def load_encoder():
         if hashlib.file_digest(file, "sha256").hexdigest() != SHA:
             raise ValueError("Incorrect RETFound-DINOv3 checkpoint")
     import torch
-    from dinov3.hub.backbones import dinov3_vitl16
+    from dinov3.models.vision_transformer import vit_large
 
-    model = dinov3_vitl16(pretrained=False)
+    # The retinal teacher has no register tokens or masked key bias.
+    model = vit_large(img_size=224, patch_size=16, n_storage_tokens=0, mask_k_bias=False,
+                      layerscale_init=1e-5, pos_embed_rope_dtype="fp32")
     checkpoint = torch.load(WEIGHTS, map_location="cpu", weights_only=True)
     expected = model.state_dict()
     state = {}
@@ -37,7 +39,7 @@ def load_encoder():
     # Never evaluate a partially initialized encoder.
     if set(dict(model.named_parameters())) - state.keys():
         raise ValueError("Incomplete RETFound-DINOv3 backbone")
-    model.load_state_dict(state, strict=False)
+    model.load_state_dict(state, strict=True)
     return model.eval().requires_grad_(False)
 
 
@@ -53,7 +55,7 @@ def features(encoder, left, right):
         x /= np.array([.229, .224, .225], dtype=np.float32)
         views.append(x.transpose(2, 0, 1))
     with torch.inference_mode():
-        result = encoder.forward_features(torch.from_numpy(np.stack(views).copy()))
+        result = encoder.forward_features(torch.from_numpy(np.stack(views).copy()).to(next(encoder.parameters()).device))
         pair = result["x_norm_clstoken"].cpu().numpy()
     if pair.shape != (2, 1024) or not np.isfinite(pair).all():
         raise ValueError("Invalid encoder output")
