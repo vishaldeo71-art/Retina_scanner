@@ -1,30 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Area,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { Activity, AlertTriangle, CalendarDays, TrendingUp } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { api } from '../services/api';
 import { DEMO_ANALYTICS } from '../data/demoFixtures';
 import ActivityRibbon from '../components/ActivityRibbon';
 import CountUp from '../components/CountUp';
-import SpotlightCard from '../components/SpotlightCard';
-import { ChartTooltip } from '../components/charts/ChartTooltip';
-import { chartAxis, chartGrid } from '../components/charts/chartTheme';
 import type { AnalyticsResponse } from '../types';
-
-const BAR_COLORS = ['#00d4c8', '#4f8cff', '#f59e0b', '#a78bfa', '#fb7185', '#34d399'];
 
 export function AnalyticsPage() {
   const { mode, backendOnline } = useApp();
@@ -44,15 +25,6 @@ export function AnalyticsPage() {
       .then(setData)
       .catch(() => setFailed(true));
   }, [mode, backendOnline]);
-
-  const spotlightProps = {
-    theme: resolvedTheme,
-    spotlightColor: resolvedTheme === 'dark' ? '#00d4c8' : '#007462',
-    intensity: 0.18,
-    spotlightSize: 280,
-    className: 'surface-card p-5',
-    style: { '--spotlight-card-surface': 'var(--bg-card)', padding: '1.25rem', borderRadius: '16px' } as React.CSSProperties,
-  };
 
   const totals = useMemo(() => {
     if (!data) return { scans: 0, flagged: 0, rate: 0, days: 0 };
@@ -78,146 +50,86 @@ export function AnalyticsPage() {
     label: row.date,
     value: row.scans,
   }));
+  const maxFinding = Math.max(1, ...data.findings_distribution.map((row) => row.count));
+  const accent = resolvedTheme === 'dark' ? '#30d1b2' : '#007462';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <p className="font-mono-tech text-xs uppercase tracking-wider text-[var(--text-secondary)]">
-          {data.is_demo ? 'Demonstration Fixture Analytics' : 'Live Stored Analytics'}
+        <p className="text-xs text-[var(--text-secondary)]">
+          {data.is_demo ? 'Demonstration fixture' : 'Stored account data'}
         </p>
-        <h2 className="font-display mt-1 text-2xl font-bold">
-          Screening Volume &amp; Pattern Breakdown
+        <h2 className="font-display mt-2 text-2xl font-medium">
+          Screening volume and findings
         </h2>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <SpotlightCard {...spotlightProps}>
-          <div className="flex items-center justify-between text-[var(--text-secondary)]">
-            <span className="text-xs font-medium">Total screenings</span>
-            <Activity size={16} className="text-[var(--jade)]" />
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold">
-            <CountUp to={totals.scans} duration={1.4} separator="," />
+        <div className="surface-card p-5">
+          <p className="text-xs text-[var(--text-secondary)]">Total screenings</p>
+          <p className="font-mono-tech mt-3 text-3xl font-medium tabular-nums">
+            <CountUp to={totals.scans} duration={1.2} separator="," />
           </p>
-          <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Across recorded activity</p>
-        </SpotlightCard>
-
-        <SpotlightCard {...spotlightProps}>
-          <div className="flex items-center justify-between text-[var(--text-secondary)]">
-            <span className="text-xs font-medium">Flagged for review</span>
-            <AlertTriangle size={16} className="text-[#f59e0b]" />
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold">
-            <CountUp to={totals.flagged} duration={1.4} separator="," />
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">over {totals.days} days</p>
+        </div>
+        <div className="surface-card p-5">
+          <p className="text-xs text-[var(--text-secondary)]">Flagged for review</p>
+          <p className="font-mono-tech mt-3 text-3xl font-medium tabular-nums">
+            <CountUp to={totals.flagged} duration={1.2} separator="," />
           </p>
-          <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Scores above threshold</p>
-        </SpotlightCard>
-
-        <SpotlightCard {...spotlightProps}>
-          <div className="flex items-center justify-between text-[var(--text-secondary)]">
-            <span className="text-xs font-medium">Flag rate</span>
-            <TrendingUp size={16} className="text-[var(--blue)]" />
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold">
-            <CountUp to={totals.rate} decimals={1} suffix="%" duration={1.4} />
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">scores above threshold</p>
+        </div>
+        <div className="surface-card p-5">
+          <p className="text-xs text-[var(--text-secondary)]">Flag rate</p>
+          <p className="font-mono-tech mt-3 text-3xl font-medium tabular-nums">
+            <CountUp to={totals.rate} decimals={1} suffix="%" duration={1.2} />
           </p>
-          <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Flagged / total screenings</p>
-        </SpotlightCard>
-
-        <SpotlightCard {...spotlightProps}>
-          <div className="flex items-center justify-between text-[var(--text-secondary)]">
-            <span className="text-xs font-medium">Active days</span>
-            <CalendarDays size={16} className="text-[var(--jade)]" />
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold">
-            <CountUp to={totals.days} duration={1.4} />
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">of all screenings</p>
+        </div>
+        <div className="surface-card p-5">
+          <p className="text-xs text-[var(--text-secondary)]">Active days</p>
+          <p className="font-mono-tech mt-3 text-3xl font-medium tabular-nums">
+            <CountUp to={totals.days} duration={1.2} />
           </p>
-          <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Days with recorded scans</p>
-        </SpotlightCard>
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">with recorded activity</p>
+        </div>
       </div>
 
-      <SpotlightCard {...spotlightProps}>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold">Screening Activity Trend</h3>
-          <p className="text-[11px] text-[var(--text-secondary)]">
-            Scrub or use arrow keys to read each day
-          </p>
+      <div className="surface-card p-5">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-base font-medium">Daily screening volume</h3>
+          <p className="text-xs text-[var(--text-secondary)]">Scrub or use arrow keys to inspect a day</p>
         </div>
         <ActivityRibbon
           data={ribbonData}
-          label="Daily screening volume"
+          label="Screenings"
           unit="scans"
-          color={resolvedTheme === 'dark' ? '#30d1b2' : '#007462'}
+          color={accent}
           width="100%"
-          height={120}
+          height={160}
         />
-      </SpotlightCard>
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SpotlightCard {...spotlightProps}>
-          <h3 className="mb-4 text-sm font-semibold">Daily Screening Volume</h3>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={data.activity_over_time} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="analytics-scans" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#00d4c8" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#00d4c8" stopOpacity={0.02} />
-                  </linearGradient>
-                  <linearGradient id="analytics-flagged" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.55} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid {...chartGrid} />
-                <XAxis dataKey="date" {...chartAxis} />
-                <YAxis allowDecimals={false} {...chartAxis} />
-                <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--bg-elevated)', opacity: 0.6 }} />
-                <Legend wrapperStyle={{ fontSize: 11, color: 'var(--text-secondary)' }} />
-                <Area
-                  type="monotone"
-                  dataKey="scans"
-                  name="Total scans"
-                  stroke={resolvedTheme === 'dark' ? '#00d4c8' : '#007462'}
-                  strokeWidth={2.5}
-                  fill="url(#analytics-scans)"
-                  activeDot={{ r: 5 }}
+      <div className="surface-card max-w-3xl p-5">
+        <h3 className="text-base font-medium">Findings frequency by label</h3>
+        <ul className="mt-4 space-y-3">
+          {data.findings_distribution.map((row, idx) => (
+            <li key={row.name} className="grid grid-cols-[minmax(0,140px)_1fr_56px] items-center gap-4 text-xs">
+              <span className="truncate text-[var(--text-secondary)]">{row.name}</span>
+              <span className="h-2 rounded-sm bg-[var(--bg-elevated)]">
+                <span
+                  className="block h-full rounded-sm"
+                  style={{
+                    width: `${(row.count / maxFinding) * 100}%`,
+                    background: idx === 0 ? accent : 'var(--text-secondary)',
+                    opacity: idx === 0 ? 1 : 0.55,
+                  }}
                 />
-                <Bar
-                  dataKey="flagged"
-                  name="Flagged"
-                  fill="url(#analytics-flagged)"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={22}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </SpotlightCard>
-
-        <SpotlightCard {...spotlightProps}>
-          <h3 className="mb-4 text-sm font-semibold">Findings Frequency by Label</h3>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={data.findings_distribution}
-                layout="vertical"
-                margin={{ top: 4, right: 24, left: 8, bottom: 0 }}
-                barCategoryGap="28%"
-              >
-                <CartesianGrid {...chartGrid} />
-                <XAxis type="number" allowDecimals={false} {...chartAxis} />
-                <YAxis dataKey="name" type="category" width={110} {...chartAxis} />
-                <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--bg-elevated)', opacity: 0.6 }} />
-                <Bar dataKey="count" name="Findings" radius={[0, 6, 6, 0]} maxBarSize={18}>
-                  {data.findings_distribution.map((entry, idx) => (
-                    <Cell key={entry.name} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </SpotlightCard>
+              </span>
+              <span className="font-mono-tech text-right tabular-nums">{row.count}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

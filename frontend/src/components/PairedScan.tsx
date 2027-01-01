@@ -89,9 +89,7 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
             pattern="orbit"
             grid={3}
             shape="round"
-            color="var(--text-primary)"
-            glow
-            glowColor="#00D4C8"
+            color="var(--text-secondary)"
             showTimer
           />
         </div>

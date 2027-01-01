@@ -191,8 +191,8 @@ export function OverviewPage() {
         <section className="surface-card min-w-0 p-5">
           <h2>Scan activity</h2>
           <p className="my-4 text-xs">
-            <span className="text-blue-400">●</span> Total scans {' · '}
-            <span className="text-teal-400">●</span> Quality passed{' '}
+            <span className="text-[#5596ff]">●</span> Total scans {' · '}
+            <span className="text-[var(--text-secondary)]">●</span> Quality passed{' '}
             {step > 1 && ' • ' + step + ' day intervals'}
           </p>
           <ResponsiveContainer width="100%" height={190}>
@@ -203,8 +203,8 @@ export function OverviewPage() {
                   <stop offset="100%" stopColor="#5596ff" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id="overview-passed" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#25c6a7" stopOpacity={0.34} />
-                  <stop offset="100%" stopColor="#25c6a7" stopOpacity={0.01} />
+                  <stop offset="0%" stopColor="var(--text-secondary)" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="var(--text-secondary)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
@@ -227,7 +227,7 @@ export function OverviewPage() {
               <Tooltip content={<ChartTooltip />} />
               {[
                 { name: 'Total scans', stroke: '#5596ff', fill: 'url(#overview-total)' },
-                { name: 'Quality passed', stroke: '#25c6a7', fill: 'url(#overview-passed)' },
+                { name: 'Quality passed', stroke: 'var(--text-secondary)', fill: 'url(#overview-passed)' },
               ].map((series) => (
                 <Area
                   key={series.name}

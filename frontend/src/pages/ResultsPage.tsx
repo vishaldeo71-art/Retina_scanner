@@ -16,12 +16,14 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { api } from '../services/api';
 import type { ScanRecord } from '../types';
 
 export function ResultsPage() {
   const { id } = useParams<{ id: string }>();
   const { getScanById, addScanRecord, backendOnline } = useApp();
+  const { resolvedTheme } = useTheme();
 
   const [scan, setScan] = useState<ScanRecord | null>(
     (id ? getScanById(id) : undefined) || null
@@ -76,9 +78,11 @@ export function ResultsPage() {
 
   const hasHeatmap = Boolean(scan.heatmap_url);
 
+  const accent = resolvedTheme === 'dark' ? '#30d1b2' : '#007462';
+  const neutral = resolvedTheme === 'dark' ? ['#6b7b90', '#55647a', '#3f4c5e'] : ['#64748b', '#94a3b8', '#cbd5e1'];
   const reportContextItems = [
-    { label: 'Fundus image', tokens: scan.right_quality_metrics ? 57600 : 43200 },
-    { label: 'Quality metrics', tokens: 24800 },
+    { label: 'Fundus image', tokens: scan.right_quality_metrics ? 57600 : 43200, color: accent },
+    { label: 'Quality metrics', tokens: 24800, color: neutral[0] },
     {
       label: 'Model outputs',
       tokens: scan.predictions.length
@@ -86,8 +90,9 @@ export function ResultsPage() {
         : scan.dr_grade
           ? 10800
           : 5400,
+      color: neutral[1],
     },
-    { label: 'Report template', tokens: 3120 },
+    { label: 'Report template', tokens: 3120, color: neutral[2] },
   ];
 
   const handleDownloadHeatmap = () => {

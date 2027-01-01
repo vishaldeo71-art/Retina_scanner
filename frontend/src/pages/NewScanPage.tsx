@@ -11,7 +11,6 @@ import {
   FolderOpen,
   Loader2,
   RefreshCw,
-  ShieldAlert,
   Trash2,
   ZoomIn,
   ZoomOut,
@@ -426,20 +425,19 @@ export function NewScanPage() {
                   <div className="mt-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono-tech text-xs font-medium ${
+                        className={`inline-flex items-center gap-2 text-xs font-medium ${
                           quality.status === 'passed'
-                            ? 'bg-[#10B981]/15 text-[#10B981]'
+                            ? 'text-[var(--jade)]'
                             : quality.status === 'warning'
-                              ? 'bg-[#F59E0B]/15 text-[#F59E0B]'
-                              : 'bg-[#EF4444]/15 text-[#EF4444]'
+                              ? 'text-[#b45309] dark:text-[#f59e0b]'
+                              : 'text-[#b91c1c] dark:text-[#ef4444]'
                         }`}
                       >
-                        {quality.status === 'passed' ? (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        ) : (
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                        )}
-                        Quality: {quality.status.toUpperCase()}
+                        <span
+                          className="h-2 w-2 rounded-full bg-current"
+                          aria-hidden="true"
+                        />
+                        Quality {quality.status}
                       </span>
                       <span className="font-mono-tech text-xs text-[var(--text-secondary)]">
                         {quality.width}x{quality.height}px · {quality.format}
@@ -551,9 +549,7 @@ export function NewScanPage() {
                       pattern="orbit"
                       grid={3}
                       shape="round"
-                      color="var(--text-primary)"
-                      glow
-                      glowColor="#00D4C8"
+                      color="var(--text-secondary)"
                       showTimer
                     />
                   </div>

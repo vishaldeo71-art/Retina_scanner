@@ -21,14 +21,14 @@ function GlowCursorOverlay() {
 
   return (
     <GlowCursor
-      color={light ? '#1d4ed8' : '#5f8bff'}
-      secondaryColor={light ? '#0f766e' : '#00d4c8'}
-      intensity={light ? 0.65 : 1.3}
-      trailWidth={light ? 2.4 : 3}
-      linger={light ? 0.95 : 1.4}
-      glow={light ? 0.35 : 1.2}
-      hotspot={light ? 0.25 : 0.8}
-      clickBurst={!light}
+      color={light ? '#64748b' : '#cbd5e1'}
+      secondaryColor={light ? '#94a3b8' : '#94a3b8'}
+      intensity={light ? 0.28 : 0.32}
+      trailWidth={1.6}
+      linger={0.55}
+      glow={0}
+      hotspot={0.12}
+      clickBurst={false}
       blendMode={light ? 'multiply' : 'screen'}
       theme={resolvedTheme}
       style={{
