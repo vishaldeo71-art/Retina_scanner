@@ -239,11 +239,11 @@ void main() {
     float fresh = heat / max(energy, 0.0001);
     vec3 tint = mix(uSecondary, uColor, fresh);
     float halo = dot(bloom, vec3(0.2126, 0.7152, 0.0722));
-    float density = 1.0 - exp(-((energy * 1.1 + gas * 0.8) * uIntensity + halo * 0.25));
+    float density = 1.0 - exp(-((energy * 0.6 + gas * 0.35) * uIntensity + halo * 0.1));
     float tone = dot(tint, vec3(0.2126, 0.7152, 0.0722));
-    vec3 ink = tint * min(1.0, 0.5 / max(tone, 0.001)) * mix(0.95, 0.72, smoothstep(0.5, 3.0, energy));
-    ink = mix(ink, vec3(1.0), clamp(heat * heat * 0.05 * uHotspot, 0.0, 0.45));
-    density = clamp(density * grain, 0.0, 1.0) * edge;
+    vec3 ink = tint * min(1.0, 0.45 / max(tone, 0.001)) * mix(0.92, 0.7, smoothstep(0.4, 2.6, energy));
+    ink = mix(ink, vec3(1.0), clamp(heat * heat * 0.035 * uHotspot, 0.0, 0.35));
+    density = clamp(density * grain, 0.0, 0.68) * edge;
     outColor = vec4(ink * density, density);
   } else {
     vec3 color = 1.0 - exp(-(light + bloom) * grain);

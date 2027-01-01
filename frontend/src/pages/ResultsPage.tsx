@@ -347,26 +347,25 @@ export function ResultsPage() {
             </div>
           </div>
 
-          <div className="surface-card p-5">
-            <h3 className="text-sm font-semibold">Report context window</h3>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <div className="space-y-2">
+            <ContextMeter
+              title="Report context window"
+              limit={128000}
+              segments={48}
+              defaultOpen
+              showRemaining
+              surfaceColor="var(--bg-card)"
+              color="var(--text-primary)"
+              duration={360}
+              width={320}
+              radius={16}
+              style={{ width: '100%' }}
+              items={reportContextItems}
+            />
+            <p className="px-2 text-[11px] text-[var(--text-secondary)]">
               Illustrative context budget breakdown for composing this research
-              report. Expand to inspect or hover a category to isolate its share.
+              report. Hover a category to isolate its share.
             </p>
-            <div className="mt-4 flex justify-center">
-              <ContextMeter
-                title="Report context window"
-                limit={128000}
-                segments={48}
-                defaultOpen={false}
-                showRemaining
-                surfaceColor="var(--bg-secondary)"
-                color="var(--text-primary)"
-                duration={360}
-                width={320}
-                items={reportContextItems}
-              />
-            </div>
           </div>
 
           {scan.analysis_status === 'model_unavailable' && (

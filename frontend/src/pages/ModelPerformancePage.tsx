@@ -6,6 +6,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,6 +14,9 @@ import {
 } from 'recharts';
 import { Cpu, FlaskConical, Info } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { ChartTooltip } from '../components/charts/ChartTooltip';
+import { chartAxis, chartGrid } from '../components/charts/chartTheme';
 import { api } from '../services/api';
 import { DEMO_MODEL_METRICS } from '../data/demoFixtures';
 import type { ModelMetricsResponse } from '../types';
@@ -40,6 +44,7 @@ function PairedComparison() {
 
 export function ModelPerformancePage() {
   const { mode, backendOnline } = useApp();
+  const { resolvedTheme } = useTheme();
   const [metrics, setMetrics] = useState<ModelMetricsResponse | null>(null);
   const [selectedModelIdx, setSelectedModelIdx] = useState(0);
 
@@ -167,20 +172,30 @@ export function ModelPerformancePage() {
             </h3>
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={activeModel.training_curves}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                  <XAxis dataKey="epoch" stroke="#94A3B8" fontSize={11} />
-                  <YAxis stroke="#94A3B8" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#111C2E',
-                      borderColor: 'rgba(148,163,184,0.2)',
-                      borderRadius: '10px',
-                    }}
+                <LineChart data={activeModel.training_curves} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid {...chartGrid} />
+                  <XAxis dataKey="epoch" {...chartAxis} />
+                  <YAxis {...chartAxis} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: 'var(--text-secondary)' }} />
+                  <Line
+                    type="monotone"
+                    dataKey="train_loss"
+                    stroke={resolvedTheme === 'dark' ? '#00d4c8' : '#007462'}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                    name="Train loss"
                   />
-                  <Legend />
-                  <Line type="monotone" dataKey="train_loss" stroke="#00D4C8" name="Train" />
-                  <Line type="monotone" dataKey="val_loss" stroke="#4F8CFF" name="Val" />
+                  <Line
+                    type="monotone"
+                    dataKey="val_loss"
+                    stroke={resolvedTheme === 'dark' ? '#4f8cff' : '#265fc3'}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                    name="Validation loss"
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -190,18 +205,26 @@ export function ModelPerformancePage() {
             <h3 className="mb-3 text-sm font-semibold">ROC Curve</h3>
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={activeModel.roc_curve}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                  <XAxis dataKey="fpr" stroke="#94A3B8" fontSize={11} />
-                  <YAxis stroke="#94A3B8" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#111C2E',
-                      borderColor: 'rgba(148,163,184,0.2)',
-                      borderRadius: '10px',
-                    }}
+                <LineChart data={activeModel.roc_curve} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid {...chartGrid} />
+                  <XAxis dataKey="fpr" type="number" domain={[0, 1]} {...chartAxis} />
+                  <YAxis domain={[0, 1]} {...chartAxis} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <ReferenceLine
+                    segment={[{ x: 0, y: 0 }, { x: 1, y: 1 }]}
+                    stroke="var(--text-secondary)"
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.5}
                   />
-                  <Line type="monotone" dataKey="tpr" stroke="#00D4C8" strokeWidth={2} />
+                  <Line
+                    type="monotone"
+                    dataKey="tpr"
+                    name="True positive rate"
+                    stroke={resolvedTheme === 'dark' ? '#00d4c8' : '#007462'}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -211,18 +234,20 @@ export function ModelPerformancePage() {
             <h3 className="mb-3 text-sm font-semibold">Precision-Recall Curve</h3>
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={activeModel.pr_curve}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                  <XAxis dataKey="recall" stroke="#94A3B8" fontSize={11} />
-                  <YAxis stroke="#94A3B8" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#111C2E',
-                      borderColor: 'rgba(148,163,184,0.2)',
-                      borderRadius: '10px',
-                    }}
+                <LineChart data={activeModel.pr_curve} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid {...chartGrid} />
+                  <XAxis dataKey="recall" type="number" domain={[0, 1]} {...chartAxis} />
+                  <YAxis domain={[0, 1]} {...chartAxis} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Line
+                    type="monotone"
+                    dataKey="precision"
+                    name="Precision"
+                    stroke={resolvedTheme === 'dark' ? '#4f8cff' : '#265fc3'}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
                   />
-                  <Line type="monotone" dataKey="precision" stroke="#4F8CFF" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -273,17 +298,17 @@ export function ModelPerformancePage() {
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={metrics.dataset_distribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} />
-                <YAxis stroke="#94A3B8" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#111C2E',
-                    borderColor: 'rgba(148,163,184,0.2)',
-                    borderRadius: '10px',
-                  }}
+                <CartesianGrid {...chartGrid} />
+                <XAxis dataKey="label" {...chartAxis} />
+                <YAxis {...chartAxis} />
+                <Tooltip content={<ChartTooltip />} />
+                <Bar
+                  dataKey="count"
+                  name="Images"
+                  fill={resolvedTheme === 'dark' ? '#00d4c8' : '#007462'}
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={28}
                 />
-                <Bar dataKey="count" fill="#00D4C8" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -17,16 +17,19 @@ import { SettingsPage } from './pages/SettingsPage';
 
 function GlowCursorOverlay() {
   const { resolvedTheme } = useTheme();
+  const light = resolvedTheme === 'light';
 
   return (
     <GlowCursor
-      color="#5f8bff"
-      secondaryColor="#00d4c8"
-      intensity={1.3}
-      trailWidth={3}
-      linger={1.4}
-      glow={1.2}
-      clickBurst
+      color={light ? '#1d4ed8' : '#5f8bff'}
+      secondaryColor={light ? '#0f766e' : '#00d4c8'}
+      intensity={light ? 0.65 : 1.3}
+      trailWidth={light ? 2.4 : 3}
+      linger={light ? 0.95 : 1.4}
+      glow={light ? 0.35 : 1.2}
+      hotspot={light ? 0.25 : 0.8}
+      clickBurst={!light}
+      blendMode={light ? 'multiply' : 'screen'}
       theme={resolvedTheme}
       style={{
         position: 'fixed',

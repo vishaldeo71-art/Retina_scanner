@@ -21,6 +21,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHead } from '../layouts/DashboardLayout';
+import { ChartTooltip } from '../components/charts/ChartTooltip';
 
 function day(date: Date) {
   return new Date(+date - date.getTimezoneOffset() * 60000)
@@ -190,40 +191,52 @@ export function OverviewPage() {
         <section className="surface-card min-w-0 p-5">
           <h2>Scan activity</h2>
           <p className="my-4 text-xs">
-            <span className="text-blue-400">●</span> Total scans　{' '}
+            <span className="text-blue-400">●</span> Total scans {' · '}
             <span className="text-teal-400">●</span> Quality passed{' '}
             {step > 1 && ' • ' + step + ' day intervals'}
           </p>
           <ResponsiveContainer width="100%" height={190}>
-            <AreaChart data={data}>
+            <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+              <defs>
+                <linearGradient id="overview-total" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#5596ff" stopOpacity={0.32} />
+                  <stop offset="100%" stopColor="#5596ff" stopOpacity={0.01} />
+                </linearGradient>
+                <linearGradient id="overview-passed" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#25c6a7" stopOpacity={0.34} />
+                  <stop offset="100%" stopColor="#25c6a7" stopOpacity={0.01} />
+                </linearGradient>
+              </defs>
               <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
               <XAxis
                 dataKey="date"
                 minTickGap={34}
                 tickLine={false}
                 axisLine={false}
+                stroke="var(--text-secondary)"
+                fontSize={11}
               />
               <YAxis
                 allowDecimals={false}
                 width={25}
                 tickLine={false}
                 axisLine={false}
+                stroke="var(--text-secondary)"
+                fontSize={11}
               />
-              <Tooltip
-                contentStyle={{
-                  background: 'var(--bg-card)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              />
-              {['Total scans', 'Quality passed'].map((name, i) => (
+              <Tooltip content={<ChartTooltip />} />
+              {[
+                { name: 'Total scans', stroke: '#5596ff', fill: 'url(#overview-total)' },
+                { name: 'Quality passed', stroke: '#25c6a7', fill: 'url(#overview-passed)' },
+              ].map((series) => (
                 <Area
-                  key={name}
-                  dataKey={name}
+                  key={series.name}
+                  dataKey={series.name}
                   type="monotone"
-                  strokeWidth={2}
-                  stroke={i ? '#25c6a7' : '#5596ff'}
-                  fill={i ? '#25c6a7' : '#5596ff'}
-                  fillOpacity={0.12}
+                  strokeWidth={2.25}
+                  stroke={series.stroke}
+                  fill={series.fill}
+                  activeDot={{ r: 4 }}
                 />
               ))}
             </AreaChart>
