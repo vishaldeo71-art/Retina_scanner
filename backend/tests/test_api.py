@@ -168,6 +168,11 @@ def test_paired_research_report():
         assert finding["flagged"] == (finding["model_score"] >= finding["threshold"])
     url = "/api/scans/" + scan["id"]
     assert TestClient(app).get(url).status_code == 404
+    import base64
+    for prediction in scan["predictions"]:
+        image = client.get(url + "/heatmap?target_class=" + prediction["code"])
+        assert image.content == base64.b64decode(prediction["heatmap_url"].split(",")[1])
+    assert client.get(url + "/heatmap?target_class=unknown").status_code == 404
     report = client.get(url + "/report").content
     assert report.startswith(b"%PDF") and b"/Count 2" in report
     assert client.delete(url).status_code == 200

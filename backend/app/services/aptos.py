@@ -34,13 +34,18 @@ def transform(raw):
 
 class Grader:
     def __init__(self):
+        self.sessions = self.load_sessions()
+
+    @staticmethod
+    def load_sessions():
         opt = ort.SessionOptions()
         opt.intra_op_num_threads = opt.inter_op_num_threads = 1
         opt.enable_cpu_mem_arena = False
-        self.sessions = [ort.InferenceSession(str(path), opt, providers=["CPUExecutionProvider"])
+        sessions = [ort.InferenceSession(str(path), opt, providers=["CPUExecutionProvider"])
                          for path in verified_models()]
-        if len(self.sessions) != 5:
+        if len(sessions) != 5:
             raise RuntimeError("Incomplete ensemble")
+        return sessions
 
     def scores(self, tensor):
         scores = [float(session.run(None, {"image": tensor})[0].item())
@@ -51,6 +56,10 @@ class Grader:
 
     def predict(self, raw):
         start = time.perf_counter()
+        from .odir import session
+        session.cache_clear()
+        if not self.sessions:
+            self.sessions = self.load_sessions()
         tensor, geometry = transform(raw)
         scores = self.scores(tensor)
         mean = float(np.mean(scores))

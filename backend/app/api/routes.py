@@ -237,6 +237,9 @@ async def process_pair(a, b, consent_to_store, model, store):
     from starlette.concurrency import run_in_threadpool
     from app.services.odir import classify
     async with inference_lock:
+        # The small CPU worker can keep only one model family resident at a time.
+        if registry.grader is not None:
+            registry.grader.sessions.clear()
         try:
             record = await run_in_threadpool(classify, a, b, consent_to_store, datetime.now(timezone.utc).isoformat(), model)
         except (ValueError, OSError) as error:
@@ -293,11 +296,19 @@ async def get_scan_status(scan_id: str, store = Depends(scan_store)):
 
 
 @router.get("/api/scans/{scan_id}/heatmap")
-async def get_scan_heatmap(scan_id: str, store = Depends(scan_store)):
+async def get_scan_heatmap(scan_id: str, target_class: str | None = None, store = Depends(scan_store)):
     record = await store.get(scan_id)
     if not record or not record.heatmap_url:
         raise HTTPException(status_code=404, detail="Heatmap unavailable for this scan.")
-    _, b64 = record.heatmap_url.split(",", 1)
+    data = record.heatmap_url
+    if target_class:
+        if record.dr_grade and target_class == "DR":
+            data = record.heatmap_url
+        else:
+            data = next((p.heatmap_url for p in record.predictions if p.code == target_class), None)
+        if not data:
+            raise HTTPException(404, "No map for the requested class.")
+    _, b64 = data.split(",", 1)
     return Response(content=base64.b64decode(b64), media_type="image/png")
 
 
