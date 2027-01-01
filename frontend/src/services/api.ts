@@ -32,9 +32,17 @@ async function realAnalysis(form: FormData): Promise<ScanRecord> {
   const { data } = await apiClient.post('/api/analysis', form);
   if (!data.job) throw new Error('Missing analysis job');
   const deadline = Date.now() + 12 * 60_000;
+  let retries = 0;
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 3500));
-    const status = await apiClient.get('/api/analysis/' + data.job);
+    let status;
+    try {
+      status = await apiClient.get('/api/analysis/' + data.job);
+      retries = 0;
+    } catch (error) {
+      if (axios.isAxiosError(error) && (!error.response || [502, 504].includes(error.response.status)) && ++retries <= 3) continue;
+      throw error;
+    }
     if (status.data.scan_id) {
       const result = await apiClient.get<ScanRecord>('/api/scans/' + status.data.scan_id);
       if (result.data.is_demo || result.data.inference_mode !== 'real') throw new Error('Expected real analysis');

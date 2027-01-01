@@ -124,7 +124,7 @@ export function AuthPage() {
               <p className="text-xs text-[var(--text-secondary)]">
                 {isSupabaseReady
                   ? 'Authenticated via Supabase'
-                  : 'Supabase env not configured — Guest Demo available'}
+                  : 'Guest access available'}
               </p>
             </div>
           </div>
@@ -271,11 +271,10 @@ export function AuthPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-accent)] bg-[#00D4C8]/10 py-2.5 text-sm font-semibold text-[#00D4C8] transition-colors hover:bg-[#00D4C8]/18"
             >
               <FlaskConical className="h-4 w-4" />
-              Continue in Guest Demonstration Mode
+              Continue as guest
             </button>
             <p className="mt-2 text-center text-[11px] leading-relaxed text-[var(--text-secondary)]">
-              Guest Demonstration Mode uses simulated fixtures and does not store
-              sensitive medical data.
+              Real model analysis is enabled by default. Guest reports are temporary. Use de-identified images only.
             </p>
           </div>
         </div>

@@ -27,14 +27,14 @@ function PairedComparison() {
   const evaluation = experiment?.ready ? experiment.evaluation : undefined;
   return <section className="surface-card p-6 text-left">
     <div className="eyebrow">Paired-eye research</div>
-    <h2 className="my-2">RETFound-DINOv3 vs ODIR-5K</h2>
+    <h2 className="my-2">RETFound-DINOv3 {evaluation?.odir ? "vs ODIR-5K" : "research results"}</h2>
     <p>{experiment?.message ?? (backendOnline?'Experimental model unavailable on this server.':'Waiting for model status.')}</p>
     {evaluation && <>
       <p className="my-3">Held-out pairs · {evaluation.pairs} · {experiment?.version}</p>
       <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr>{['Condition','Model','AUROC','Average precision','Sensitivity','Specificity'].map(k=><th className="p-2" key={k}>{k}</th>)}</tr></thead>
-        <tbody>{Object.keys(evaluation.retfound).map(code=>(['odir','retfound'] as const).map(model=>{
-          const row=evaluation[model][code];
+        <tbody>{Object.keys(evaluation.retfound).map(code=>(['odir','retfound'] as const).filter(model => evaluation[model]).map(model=>{
+          const row=evaluation[model]![code];
           return <tr key={code+model}><td>{code}</td><td>{model==='odir'?'ODIR':'RETFound-DINOv3'}</td>{[row.auroc,row.ap,row.sensitivity,row.specificity].map((value,i)=><td key={i} className="p-2">{value.toFixed(3)}</td>)}</tr>
         }))}</tbody>
       </table></div>

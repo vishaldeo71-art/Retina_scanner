@@ -92,13 +92,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signIn = async (email: string, password: string) => {
-    if (!supabase) return { error: 'Supabase is not configured. Use Guest Demonstration Mode.' };
+    if (!supabase) return { error: 'Supabase is not configured. Use guest mode.' };
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error?.message ?? null };
   };
 
   const signUp = async (email: string, password: string, displayName: string) => {
-    if (!supabase) return { error: 'Supabase is not configured. Use Guest Demonstration Mode.' };
+    if (!supabase) return { error: 'Supabase is not configured. Use guest mode.' };
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -150,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user?.user_metadata?.display_name, user?.user_metadata?.full_name, user?.user_metadata?.name]
       .find(value => typeof value === 'string' && value.trim() && value.trim() !== 'Researcher')?.trim() ||
     user?.email?.split('@')[0] ||
-    (isGuestDemo ? 'Guest Researcher (Demo)' : 'Guest');
+    (isGuestDemo ? 'Guest Researcher' : 'Guest');
 
   return (
     <AuthContext.Provider

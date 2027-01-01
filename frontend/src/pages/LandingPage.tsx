@@ -164,7 +164,7 @@ export function LandingPage() {
                         navigate('/dashboard');
                       }}
                     >
-                      {user ? 'Open dashboard' : 'Explore demo'}
+                      {user ? 'Open dashboard' : 'Open as guest'}
                     </button>
                   </div>
                 ) : (

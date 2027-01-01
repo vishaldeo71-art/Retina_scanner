@@ -65,7 +65,8 @@ export function PairFindings({ scan }: { scan: ScanRecord }) {
           </tr>
         ))}</tbody>
       </table>
-      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">This model has no external clinical validation. Its test performance was particularly weak for hypertensive retinopathy. <a href="https://huggingface.co/sally77/odir5k-dual-eye-convnext" target="_blank" rel="noreferrer" className="underline">Read the model limitations</a>.</p>
+      {scan.model_version.startsWith('retfound-') ? <p className="text-xs">Experimental RETFound scores require independent validation. For research only.</p> :
+      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">This model has no external clinical validation. Its test performance was particularly weak for hypertensive retinopathy. <a href="https://huggingface.co/sally77/odir5k-dual-eye-convnext" target="_blank" rel="noreferrer" className="underline">Read the model limitations</a>.</p>}
     </section>
   );
 }

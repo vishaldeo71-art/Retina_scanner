@@ -109,7 +109,7 @@ export function SettingsPage() {
             <h3 className="text-sm font-semibold">Profile &amp; permissions</h3>
             {isGuestDemo || !isSupabaseReady || !user ? (
               <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Currently operating in Guest Demonstration Mode. Sign in with a
+                Currently operating in guest mode. Sign in with a
                 Supabase account to edit and persist profile metadata.
               </p>
             ) : (

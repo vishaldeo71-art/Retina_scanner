@@ -71,7 +71,7 @@ export interface ModelStatusResponse {
     ready: boolean;
     message: string;
     version?: string;
-    evaluation?: { pairs: number; odir: Record<string,ExperimentMetrics>; retfound: Record<string,ExperimentMetrics> };
+    evaluation?: { pairs: number; odir?: Record<string,ExperimentMetrics>; retfound: Record<string,ExperimentMetrics> };
   };
   backend_status: 'online' | 'offline';
   inference_mode: AppMode;

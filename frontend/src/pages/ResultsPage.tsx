@@ -265,13 +265,13 @@ export function ResultsPage() {
                 />
               </label>
 
-              {scan.predictions.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {scan.predictions.length > 0 && (
                   <label className="flex items-center gap-2 text-[var(--text-secondary)]">
-                    <span>Target Class:</span>
+                    <span>Condition</span>
                     <select
                       value={selectedClass}
-                      onChange={(e) => setSelectedClass(e.target.value)}
+                      onChange={(e) => { setSelectedClass(e.target.value); if (viewMode === "original") setViewMode("overlay"); }}
                       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-xs text-[var(--text-primary)]"
                     >
                       {scan.predictions.map((p) => (
@@ -281,6 +281,7 @@ export function ResultsPage() {
                       ))}
                     </select>
                   </label>
+                )}
                   <button
                     type="button"
                     onClick={handleDownloadHeatmap}
@@ -288,8 +289,7 @@ export function ResultsPage() {
                   >
                     <Download className="h-3.5 w-3.5" /> Export Heatmap
                   </button>
-                </div>
-              )}
+              </div>
 
               <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {scan.is_demo ? 'Simulated illustration.' : scan.dr_grade || target?.heatmap_url ? (
