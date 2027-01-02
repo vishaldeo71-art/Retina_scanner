@@ -1,3 +1,5 @@
+import SpotlightCard from '../components/SpotlightCard';
+import CountUp from '../components/CountUp';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -5,7 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
-  CircleHelp,
+
   RefreshCw,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -172,19 +174,16 @@ export function OverviewPage() {
       )}
       <div className="metrics grid grid-cols-2 gap-3">
         {cards.map(([Icon, label, value, note, color]) => (
-          <div key={label} className="surface-card kpi">
+          <SpotlightCard key={label} className="surface-card kpi" spotlightColor="#42bda4" intensity={0.12} flare={false} grain={0} borderGlow={0.15}>
             <div className="flex justify-between">
               <span className="tile" style={{ color }}>
                 <Icon size={19} />
               </span>
-              <span title={note}>
-                <CircleHelp size={14} />
-              </span>
             </div>
             <p>{label}</p>
-            <strong>{value}</strong>
+            <strong><CountUp to={value} duration={0.55} separator="," /></strong>
             <small>{note}</small>
-          </div>
+          </SpotlightCard>
         ))}
       </div>
       <div className="activity grid gap-4">
@@ -243,7 +242,7 @@ export function OverviewPage() {
           </ResponsiveContainer>
         </section>
         <section className="surface-card p-5">
-          <h2>Actionable insights</h2>
+          <h2>Review queue</h2>
           {cards
             .slice(1)
             .reverse()

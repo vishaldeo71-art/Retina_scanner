@@ -1,3 +1,5 @@
+import { UploadCloud, ImagePlus, ChevronDown } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LatticeLoader from './LatticeLoader';
@@ -16,13 +18,16 @@ function EyeInput({ side, file, select, busy }: {
     return () => { if (src) URL.revokeObjectURL(src); };
   }, [file]);
   return (
-    <label className="surface-card block min-w-0 space-y-3 p-5 text-sm">
-      <strong>{side} eye</strong>
-      <span className="flex h-52 items-center justify-center rounded-xl border border-dashed border-[var(--border-accent)] bg-[var(--bg-secondary)]">
-        {url ? <img className="h-full w-full object-contain" alt={side + ' eye preview'} src={url} /> : 'Select a fundus photo'}
+    <label className="eye-drop surface-card" data-ready={!!file}
+      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); const f=e.dataTransfer.files[0]; if(!busy && f)select(f);}}>
+      <span className="flex items-center justify-between"><strong>{side} eye</strong><small>{file?'Replace photo':side==='Left'?'OS':'OD'}</small></span>
+      <span className="drop-area">
+        {url ? <motion.img initial={{opacity:0}} animate={{opacity:1}} key={url} src={url} alt={side+' eye preview'} /> :
+          <><UploadCloud size={26} strokeWidth={1.5}/><strong>Drop a photo or browse</strong><small>JPEG or PNG · 15 MB max</small></>}
       </span>
-      <input type="file" disabled={busy} accept="image/jpeg,image/png" className="w-full cursor-pointer text-xs file:mr-3 file:rounded-lg file:bg-[#00D4C8] file:px-3 file:py-2 file:text-black"
-        onChange={e => select(e.target.files?.[0] ?? null)} />
+      {file && <span className="flex gap-2 items-center"><ImagePlus size={16}/><span className="truncate">{file.name}</span></span>}
+      <input type="file" disabled={busy} accept="image/jpeg,image/png" className="sr-only" aria-label={side+' eye photo'}
+        onChange={e => {const file = e.target.files?.[0]; if(file) select(file); e.target.value='';}} />
     </label>
   );
 }
@@ -62,11 +67,9 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
   };
   return (
     <section className="space-y-4">
-      <div className="space-y-2 text-sm">
-        <h3 className="font-semibold">Two eyes, one research report</h3>
-        <p>Use different photos from the same person, labelled by their left and right. Keep the dark borders and original orientation. JPEG or PNG, up to 6 megapixels and 15 MB each.</p>
-        <p className="text-[var(--text-secondary)]">Checks patterns associated with diabetic retinopathy, glaucoma, cataract, age-related macular degeneration, hypertensive retinopathy and pathological myopia. Scores apply to the pair and cannot diagnose disease.</p>
-      </div>
+      <p className="text-sm">Use both eyes from the same person. Keep the original orientation and dark borders. Limit each photo to 6 megapixels.</p>
+      <details className="model-options surface-card">
+        <summary><span>Analysis model <strong>{model==='odir'?'ODIR-5K':'RETFound-DINOv3'}</strong></span><ChevronDown size={16}/></summary>
       <fieldset className="surface-card p-5 text-sm" disabled={busy}>
         <legend className="px-2 font-semibold">Paired analysis model</legend>
         <div className="flex flex-wrap gap-5">
@@ -75,9 +78,15 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
         </div>
         <p className="mt-3 text-xs text-[var(--text-secondary)]">{backendOnline?experiment?.message ?? 'RETFound-DINOv3 is unavailable on this server.':'Waiting for the server to confirm model availability.'}</p>
       </fieldset>
+        <p className="px-5 pb-4 text-xs">The paired model scores diabetic retinopathy, glaucoma, cataract, age-related macular degeneration, hypertensive retinopathy and pathological myopia. Scores cannot diagnose disease.</p>
+      </details>
       <div className="grid gap-4 sm:grid-cols-2">
         <EyeInput side="Left" file={left} select={f => { setLeft(f); setError(''); }} busy={busy} />
         <EyeInput side="Right" file={right} select={f => { setRight(f); setError(''); }} busy={busy} />
+      </div>
+      <div className="flex items-center justify-between text-xs">
+        <span>{Number(!!left)+Number(!!right)} of 2 photos selected</span>
+        <button disabled={busy || (!left && !right)} className="secondary disabled:opacity-40" onClick={()=>{setLeft(right);setRight(left);setError('')}}>Swap eyes</button>
       </div>
       {user && <label className="flex gap-2 text-sm"><input type="checkbox" checked={save} disabled={busy} onChange={e => setSave(e.target.checked)} />Save the combined preview and report in my private history</label>}
       <p className="text-xs text-[var(--text-secondary)]">Both photos go to the scan server. Unsaved reports are temporary. Download a copy before leaving.</p>

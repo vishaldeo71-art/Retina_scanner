@@ -1,9 +1,8 @@
+import { useState } from 'react';
 import { PageHead } from '../layouts/DashboardLayout';
 import { Link } from 'react-router-dom';
 import {
-  ChartColumn,
-  Cpu,
-  ClipboardCheck,
+  Search,
   ExternalLink,
   FileDown,
   FileText,
@@ -13,80 +12,38 @@ import { api } from '../services/api';
 
 export function ReportsPage() {
   const { scans, backendOnline } = useApp();
+  const [query,setQuery] = useState('');
+  const [review,setReview] = useState(false);
+  const reports = scans.filter(scan => (!review || scan.analysis_status === 'flagged_for_review') &&
+    [scan.image_name, scan.model_name, scan.id, ...scan.predictions.filter(p=>p.flagged).map(p=>p.class_name)]
+      .join(' ').toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <div className="space-y-6">
       <PageHead
         tag="Reporting center"
-        title="Reports that support action"
-        description="Explore screening activity, model details and individual scan reports."
+        title="Scan reports"
+        description="Read a report, inspect a heatmap or download a PDF."
       />
-      <div className="grid gap-4 md:grid-cols-3">
-        {(
-          [
-            [
-              ChartColumn,
-              'Screening summary',
-              'Scan activity',
-              'Explore daily volume and patterns across findings.',
-              'analytics',
-              'View analytics',
-              '#5596ff',
-            ],
-            [
-              Cpu,
-              'Model comparison',
-              'Model performance',
-              'Review available model metrics and limitations.',
-              'model-performance',
-              'View models',
-              '#25c6a7',
-            ],
-            [
-              ClipboardCheck,
-              'Quality audit',
-              'Rejected scans',
-              'Find images that did not pass quality checks.',
-              'history?filter=rejected',
-              'View scans',
-              '#f7af4a',
-            ],
-          ] as const
-        ).map(([Icon, tag, title, copy, path, action, color]) => (
-          <section
-            key={tag}
-            className="surface-card flex flex-col items-start gap-4 p-5"
-            style={{
-              backgroundImage:
-                'linear-gradient(140deg,' + color + '13,transparent 65%)',
-            }}
-          >
-            <span className="tile" style={{ color }}>
-              <Icon size={19} />
-            </span>
-            <div className="eyebrow" style={{ color }}>
-              {tag}
-            </div>
-            <h2>{title}</h2>
-            <p className="grow">{copy}</p>
-            <Link className="secondary w-full" to={'/dashboard/' + path}>
-              {action}
-            </Link>
-          </section>
-        ))}
-      </div>
-      <section className="surface-card">
-        <h2 className="p-5">Scan reports</h2>
+      <section className="surface-card overflow-hidden">
+        <div className="flex flex-wrap gap-3 items-center justify-between p-5">
+          <label className="report-search"><Search size={16}/><input type="search" aria-label="Search reports" placeholder="Search files, models or findings" value={query} onChange={e=>setQuery(e.target.value)} /></label>
+          <div className="segments">
+            <button aria-pressed={!review} onClick={()=>setReview(false)}>All reports · {scans.length}</button>
+            <button aria-pressed={review} onClick={()=>setReview(true)}>Flagged · {scans.filter(s=>s.analysis_status==='flagged_for_review').length}</button>
+          </div>
+        </div>
+        {scans.length>0 && !reports.length && <p className="p-8 text-center">No matching reports. <button className="underline" onClick={()=>{setQuery('');setReview(false)}}>Clear filters</button></p>}
         {scans.length === 0 ? (
           <div className="surface-card p-10 text-center text-sm text-[var(--text-secondary)]">
             No reports available yet. Run a scan to generate a report.
           </div>
         ) : (
           <div className="divide-y divide-[var(--border-subtle)]">
-            {scans.map((scan) => (
+            {reports.map((scan) => (
               <div
                 key={scan.id}
-                className="flex flex-wrap items-center justify-between gap-4 p-5"
+                className="report-row flex flex-wrap items-center justify-between gap-4 p-5"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4F8CFF]/15 text-[#4F8CFF]">
@@ -97,7 +54,7 @@ export function ReportsPage() {
                       {scan.image_name}
                     </p>
                     <p className="font-mono-tech text-xs text-[var(--text-secondary)]">
-                      {scan.id} ·{' '}
+                      {scan.analysis_status === 'flagged_for_review' ? 'Flagged for review' : scan.model_name} ·{' '}
                       {new Date(scan.created_at).toLocaleDateString()}
                     </p>
                   </div>

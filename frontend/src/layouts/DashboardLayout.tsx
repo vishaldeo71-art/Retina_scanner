@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import AnimatedList from '../components/AnimatedList';
+import BlurText from '../components/BlurText';
 import {
   Link,
   NavLink,
@@ -43,7 +46,6 @@ const items = [
 ] as const;
 
 export function PageHead({
-  tag,
   title,
   description,
   children,
@@ -53,11 +55,11 @@ export function PageHead({
   description: string;
   children?: React.ReactNode;
 }) {
+  const reduced = useReducedMotion();
   return (
     <div className="pagehead">
       <div>
-        <div className="eyebrow">{tag}</div>
-        <h1>{title}</h1>
+        <h1>{reduced ? title : <BlurText text={title} blur={3} distance={5} stepDuration={0.12} delay={24} trigger="load" />}</h1>
         <p>{description}</p>
       </div>
       {children ?? (
@@ -71,6 +73,26 @@ export function PageHead({
 }
 
 export function DashboardLayout() {
+  const palette = useRef<HTMLDialogElement>(null);
+  const [quick, setQuick] = useState(false);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuick(v => !v);
+      }
+      if (event.key === 'Escape') show(false);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  useEffect(() => {
+    if (quick) {
+      palette.current?.showModal();
+      palette.current?.querySelector<HTMLElement>('[role=listbox]')?.focus();
+    } else palette.current?.close();
+  }, [quick]);
   const [collapsed, collapse] = useState(false);
   const [open, show] = useState(false);
   const { pathname, search } = useLocation();
@@ -94,6 +116,16 @@ export function DashboardLayout() {
     <div
       className={'desk ' + (collapsed ? 'mini ' : '') + (open ? 'shown' : '')}
     >
+      <dialog className="jump" ref={palette} aria-label="Go to dashboard page" onClose={()=>setQuick(false)}
+        onClick={e=>{if(e.target===e.currentTarget)setQuick(false)}}>
+        <div className="p-4">
+          <div className="flex items-center justify-between px-2 pb-3"><strong>Go to</strong><button onClick={()=>setQuick(false)} aria-label="Close shortcuts"><X size={18}/></button></div>
+          {quick && <AnimatedList items={items.map(([path,title,Icon])=>({id:path,title,icon:<Icon size={17}/>}))}
+            theme={resolvedTheme} width="100%" maxHeight="60vh" frame={false} showGradients={false} initialSelectedIndex={0}
+            animation={reduced?'none':'fade'} stagger={18} accentColor="var(--jade)"
+            onItemSelect={(_,i)=>{setQuick(false);show(false);navigate('/dashboard'+items[i][0]);}}/>}
+        </div>
+      </dialog>
       {open && (
         <button
           aria-label="Close navigation"
@@ -136,6 +168,7 @@ export function DashboardLayout() {
             <option value="real">Real model</option>
           </select>
         </label>
+        <button className="quicklink" title="Go to page (Ctrl + K)" onClick={()=>setQuick(true)}><Search size={16}/><span>Go to</span><kbd>Ctrl K</kbd></button>
         <nav>
           {items.map(([path, label, Icon], i) => (
             <div key={path}>
@@ -148,9 +181,10 @@ export function DashboardLayout() {
                 to={'/dashboard' + path}
                 onClick={() => show(false)}
               >
+                {!reduced && pathname === '/dashboard'+path && <motion.i className="rail-mark" layoutId="rail-mark" transition={{type:'spring',stiffness:420,damping:36}}/>}
                 <Icon size={18} />
                 <span>{label}</span>
-                {i === 1 && <small>NEW</small>}
+
               </NavLink>
             </div>
           ))}
@@ -158,7 +192,7 @@ export function DashboardLayout() {
         <Link to="/#workflow" className="guide">
           <CircleHelp size={18} />
           <span>
-            Need a hand?<small>Read the screening guide ↗</small>
+            Screening guide ↗
           </span>
         </Link>
         <Link
@@ -199,7 +233,7 @@ export function DashboardLayout() {
             className={'health ' + (ready ? 'ready' : '')}
           >
             {ready
-              ? 'Systems operational'
+              ? 'Model online'
               : connecting
                 ? 'Connecting'
                 : backendOnline
@@ -244,7 +278,7 @@ export function DashboardLayout() {
             </div>
           </details>
         </header>
-        <main key={search}>
+        <main key={pathname+search}>
           <Outlet />
         </main>
       </div>

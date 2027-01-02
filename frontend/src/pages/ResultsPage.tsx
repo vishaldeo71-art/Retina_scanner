@@ -1,5 +1,5 @@
 import { ReportHeader, PairFindings } from '../components/ResearchReport';
-import ContextMeter from '../components/ContextMeter';
+import CountUp from '../components/CountUp';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -16,14 +16,14 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { useTheme } from '../contexts/ThemeContext';
+
 import { api } from '../services/api';
 import type { ScanRecord } from '../types';
 
 export function ResultsPage() {
   const { id } = useParams<{ id: string }>();
   const { getScanById, addScanRecord, backendOnline } = useApp();
-  const { resolvedTheme } = useTheme();
+
 
   const [scan, setScan] = useState<ScanRecord | null>(
     (id ? getScanById(id) : undefined) || null
@@ -80,22 +80,8 @@ export function ResultsPage() {
   const activeMap = target?.heatmap_url || scan.heatmap_url;
   const hasHeatmap = Boolean(activeMap);
 
-  const accent = resolvedTheme === 'dark' ? '#30d1b2' : '#007462';
-  const neutral = resolvedTheme === 'dark' ? ['#6b7b90', '#55647a', '#3f4c5e'] : ['#64748b', '#94a3b8', '#cbd5e1'];
-  const reportContextItems = [
-    { label: 'Fundus image', tokens: scan.right_quality_metrics ? 57600 : 43200, color: accent },
-    { label: 'Quality metrics', tokens: 24800, color: neutral[0] },
-    {
-      label: 'Model outputs',
-      tokens: scan.predictions.length
-        ? scan.predictions.length * 2700
-        : scan.dr_grade
-          ? 10800
-          : 5400,
-      color: neutral[1],
-    },
-    { label: 'Report template', tokens: 3120, color: neutral[2] },
-  ];
+  const flags = scan.predictions.filter(p => p.flagged);
+  const mapped = scan.predictions.filter(p => p.heatmap_url);
 
   const handleDownloadHeatmap = () => {
     if (!activeMap) return;
@@ -193,7 +179,7 @@ export function ResultsPage() {
           </div>
 
           {/* Image Viewport */}
-          <div className="relative flex h-[380px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[#05080f]">
+          <div id="scan-map" className="relative flex h-[380px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[#05080f]">
             <div
               className="relative h-full w-full transition-transform duration-100"
               style={{ transform: `scale(${zoom})` }}
@@ -369,27 +355,28 @@ export function ResultsPage() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <ContextMeter
-              title="Report context window"
-              limit={128000}
-              segments={48}
-              defaultOpen
-              showRemaining
-              surfaceColor="var(--bg-card)"
-              color="var(--text-primary)"
-              duration={360}
-              width={320}
-              radius={16}
-              style={{ width: '100%' }}
-              items={reportContextItems}
-            />
-            <p className="px-2 text-[11px] text-[var(--text-secondary)]">
-              Illustrative context budget breakdown for composing this research
-              report. Hover a category to isolate its share.
-            </p>
-          </div>
-
+          {scan.predictions.length > 0 && (
+            <section className="surface-card review-panel p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h3>Review summary</h3>
+                <span><CountUp to={flags.length} duration={0.45}/> of {scan.predictions.length} flagged</span>
+              </div>
+              <p className="my-3 text-xs">{mapped.length ? 'Choose a condition to inspect its heatmap.' : 'Review status for each condition.'}</p>
+              <div className="review-options">
+                {scan.predictions.map(p => (
+                  <button type="button" key={p.code} disabled={!p.heatmap_url}
+                    aria-pressed={selectedClass === p.code} title={p.class_name}
+                    onClick={() => {
+                      setSelectedClass(p.code); setViewMode('overlay');
+                      document.getElementById('scan-map')?.scrollIntoView({block:'nearest'});
+                    }}>
+                    <span>{p.class_name}</span>
+                    <small data-hit={p.flagged}>{p.flagged ? 'Review' : 'Below cutoff'}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {scan.analysis_status === 'model_unavailable' && (
             <section className="surface-card p-5">
               <h3 className="font-semibold">Image quality report</h3>
@@ -408,7 +395,7 @@ export function ResultsPage() {
             </section>
           )}
 
-          {scan.right_quality_metrics ? <PairFindings scan={scan} /> : scan.dr_grade ? (
+          {scan.right_quality_metrics ? <details className="surface-card"><summary className="p-5 font-medium">Detailed scores and model limitations</summary><PairFindings scan={scan} /></details> : scan.dr_grade ? (
             <section className="surface-card space-y-3 p-5">
               <h3 className="text-sm font-semibold">Diabetic retinopathy · Research output</h3>
               <p className="font-display text-2xl font-semibold">

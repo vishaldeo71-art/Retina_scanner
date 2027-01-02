@@ -221,11 +221,11 @@ export function NewScanPage() {
 
       {mode === 'real' && (
         <div
-          className="flex flex-wrap gap-2"
+          className="segments scan-type"
           role="group"
           aria-label="Analysis type"
         >
-          {['One eye / DR grade', 'Both eyes / 6 conditions'].map(
+          {['One eye · DR grade', 'Both eyes · 6 conditions'].map(
             (label, i) => (
               <button
                 key={label}
@@ -233,7 +233,7 @@ export function NewScanPage() {
                 type="button"
                 aria-pressed={paired === Boolean(i)}
                 onClick={() => setPaired(Boolean(i))}
-                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-semibold aria-pressed:bg-[#00D4C8] aria-pressed:text-[#060B14]"
+                className="scan-option"
               >
                 {label}
               </button>
@@ -241,7 +241,7 @@ export function NewScanPage() {
           )}
         </div>
       )}
-      {paired ? (
+      {paired && mode === 'real' ? (
         <PairedScan busy={pairBusy} setBusy={setPairBusy} />
       ) : (
         <>
