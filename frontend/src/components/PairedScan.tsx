@@ -85,7 +85,7 @@ export function PairedScan({ busy, setBusy }: { busy: boolean; setBusy: (value: 
         <div className="surface-card flex justify-center p-4">
           <LatticeLoader
             status="working"
-            label="Computing six scores and checking 18 regions. This can take several minutes."
+            label="Computing six scores and mapping model responses for both eyes."
             pattern="orbit"
             grid={3}
             shape="round"

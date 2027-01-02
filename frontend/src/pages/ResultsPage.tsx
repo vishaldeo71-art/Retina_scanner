@@ -29,7 +29,7 @@ export function ResultsPage() {
     (id ? getScanById(id) : undefined) || null
   );
   const [viewMode, setViewMode] = useState<'overlay' | 'original' | 'compare'>(
-    'original'
+    'overlay'
   );
   const [sliderPct, setSliderPct] = useState(50);
   const [heatmapOpacity, setHeatmapOpacity] = useState(0.65);
@@ -58,7 +58,7 @@ export function ResultsPage() {
           setScan(res);
           addScanRecord(res);
           if (res.predictions.length > 0) {
-            setSelectedClass(res.predictions[0].code);
+            setSelectedClass((res.predictions.find(p => p.flagged) ?? res.predictions[0]).code);
           }
         })
         .catch(() => {
@@ -294,10 +294,19 @@ export function ResultsPage() {
               <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {scan.is_demo ? 'Simulated illustration.' : scan.dr_grade || target?.heatmap_url ? (
                   <>
-                    <strong>Score sensitivity · {target?.class_name ?? 'DR grade'}</strong><br />
-                    {target?.description} Each 3 × 3 grid shows what happened when the model reran with one tile covered.
-                    Amber means the score fell, blue means it rose. Brightness is relative to the largest change on this map.
-                    {scan.right_quality_metrics && ' Left photo first, right photo second.'} This does not locate lesions.
+                    <strong className="text-sm text-[var(--text-primary)]">{target?.class_name ?? 'Diabetic retinopathy grade'}</strong>
+                    {target && <span className="mt-2 block text-xs">{target.description}</span>}
+                    <span className="my-2 block h-1.5 rounded-full" style={{ background: scan.map_method === 'odir_cam'
+                      ? 'linear-gradient(90deg,#111827,#db4019,#ffe348)'
+                      : 'linear-gradient(90deg,#00c8ff,#111827,#ff4612,#ffe348)' }} />
+                    {scan.map_method === 'odir_cam'
+                      ? 'Yellow marks the strongest positive response. Each eye has 12 × 12 measured values, smoothed for display. A bright area can appear even below the cutoff. Covering an area can introduce artifacts.'
+                      : scan.map_method === 'aptos_cam'
+                        ? 'Five models contribute 12 × 12 values each. Warm areas push the grade score up. Blue areas push it down.'
+                        : scan.map_method === 'patch_occlusion'
+                          ? 'Each eye was tested at 14 × 14 patch locations. Hiding warm regions lowered the score. Hiding blue regions raised it.'
+                          : 'Hiding amber regions lowered the score. Hiding blue regions raised it.'}
+                    {scan.right_quality_metrics && ' Left photo first, right photo second.'} Colors are relative within one map and cannot establish lesion locations.
                   </>
                 ) : 'Attribution is approximate and does not locate lesions.'}
               </p>

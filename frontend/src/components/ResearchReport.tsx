@@ -60,8 +60,8 @@ export function PairFindings({ scan }: { scan: ScanRecord }) {
             <td className="py-3 pr-2 font-semibold">{p.class_name}
               <div className={p.flagged ? 'mt-1 text-amber-500' : 'mt-1 font-normal text-[var(--text-secondary)]'}>{p.interpretation}</div>
             </td>
-            <td className="text-right tabular-nums">{p.model_score.toFixed(3)}</td>
-            <td className="pl-3 text-right tabular-nums">{p.threshold.toFixed(2)}</td>
+            <td className="text-right tabular-nums">{p.model_score.toPrecision(4)}</td>
+            <td className="pl-3 text-right tabular-nums">{p.threshold.toPrecision(4)}</td>
           </tr>
         ))}</tbody>
       </table>

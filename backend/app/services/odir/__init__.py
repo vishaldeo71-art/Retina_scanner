@@ -17,7 +17,7 @@ from PIL import Image
 from app.schemas.scan import PredictionFinding, ScanRecord
 from app.services.aptos_weights import ROOT
 from app.services.image_validator import validate_retinal_image
-from app.services.occlusion import sensitivity, heatmap, explain
+from app.services.occlusion import sensitivity, heatmap, explain, paired_cams
 from .fundus_check import check_fundus
 from .preprocess import crop_fundus, jpeg_roundtrip, to_left_orientation
 
@@ -68,9 +68,33 @@ def prepare(raw, side):
 
 def baseline(lx, rx):
     scores = session().run(["probs"], {"left": lx, "right": rx})[0]
+    return validate_scores(scores)
+
+
+def validate_scores(scores):
     if scores.shape != (8,) or not np.all((scores >= 0) & (scores <= 1)):
         raise RuntimeError("Unexpected ODIR output")
     return scores[1:7]
+
+
+def check_peak(lx, rx, spatial, index, score, cutoff):
+    """Probe one 64px region, preserving the other eye and the original report."""
+    if spatial.max() < 1e-6 or np.ptp(spatial) < 1e-6:
+        return ""
+    row, col = np.unravel_index(spatial.argmax(), spatial.shape)
+    eye, col = divmod(col, 12)
+    x = (11-col if eye else col)*32 + 16
+    y = row*32 + 16
+    views = [lx, rx]
+    views[eye] = views[eye].copy()
+    # Clamp the square to the image so its area is constant at the edges.
+    top, left = min(max(y-32, 0),320), min(max(x-32, 0),320)
+    views[eye][:,:,top:top+64,left:left+64] = 0
+    masked = float(baseline(*views)[index])
+    change = masked - float(score)
+    direction = "barely changed" if abs(change)<1e-4 else "fell" if change<0 else "rose"
+    outcome = "stayed above or at" if masked >= cutoff else "dropped below"
+    return f" With a 64 px square covered there, the score {direction} ({masked:.4g}) and {outcome} the cutoff."
 
 
 def classify(left, right, consent, created, model="odir"):
@@ -88,31 +112,40 @@ def classify(left, right, consent, created, model="odir"):
         scores, thresholds, version = retfound.predict(lc, rc)
         model_name = retfound.NAME
     elif model == "odir":
-        scores = baseline(lx, rx)
+        raw_scores, cams = session().run(["probs", "cams"], {"left": lx, "right": rx})
+        scores = validate_scores(raw_scores)
+        maps = paired_cams(cams)
         thresholds = [label[2] for label in LABELS]
         model_name, version = "ODIR-5K ConvNeXt-Small", "odir-274534dbcd"
     else:
         raise ValueError("Unknown paired model")
-    if model == "odir":
-        maps = sensitivity((lx, rx), baseline, scores, mirrored=True)
-    else:
+    if model == "retfound":
         maps = sensitivity((lc, rc), lambda a, b: retfound.predict(a, b)[0], scores)
     findings = []
-    for score, (code, name, _), cutoff in zip(scores, LABELS, thresholds, strict=True):
+    for score, (code, name, _), cutoff, spatial in zip(scores, LABELS, thresholds, maps, strict=True):
         hit = float(score) >= cutoff
+        contrast = check_peak(lx, rx, spatial, len(findings), score, cutoff) if hit and model == "odir" else ""
         findings.append(PredictionFinding(
             id=str(uuid4()), code=code, class_name=name, model_score=float(score),
             threshold=cutoff, flagged=hit,
             interpretation="At or above cutoff" if hit else "Below cutoff",
-            heatmap_url=heatmap(maps[len(findings)], (768, 384)),
-            description=explain(maps[len(findings)]),
+            heatmap_url=heatmap(spatial, (768, 384)),
+            description=(f"Score {float(score):.4g} is {abs(float(score)-cutoff):.3g} "
+                         f"{'above' if score > cutoff else 'below' if not hit else 'from'} the {cutoff:.4g} cutoff. "
+                         + explain(spatial) + contrast),
         ))
     preview = BytesIO()
     Image.fromarray(np.concatenate([lc, rc], axis=1)).save(preview, "JPEG", quality=95)
     flagged = any(p.flagged for p in findings)
-    hits = [f"{p.class_name} ({p.model_score:.4f} vs {p.threshold:.4f})" for p in findings if p.flagged]
-    summary = ("At or above cutoff: " + ", ".join(hits) + "." if hits else "All six scores fell below their cutoffs.")
+    hits = [p.class_name for p in findings if p.flagged]
     focus = next((p for p in findings if p.flagged), findings[0])
+    summary = ("Flagged for review: " + ", ".join(hits) + ". "
+               if hits else "All six scores were below their review cutoffs. ")
+    if hits:
+        summary += (f"{focus.class_name}: " if len(hits)>1 else "") + focus.description + " "
+    if "warning" in (lq.status, rq.status):
+        summary += "Image quality warnings may affect the scores. "
+    summary += "These are paired research scores, not probabilities. They cannot confirm or exclude disease or identify an affected eye."
     return ScanRecord(
         id=str(uuid4()), created_at=created, image_name="Left and right fundus photos",
         image_url="data:image/jpeg;base64," + base64.b64encode(preview.getvalue()).decode(),
@@ -123,5 +156,6 @@ def classify(left, right, consent, created, model="odir"):
         processing_time_ms=round((time.perf_counter()-started)*1000),
         is_demo=False, inference_mode="real", consent_to_store=consent, predictions=findings,
         heatmap_url=focus.heatmap_url,
-        summary_statement=summary + " These uncalibrated scores apply to both photos together. They cannot identify an affected eye, confirm a diagnosis or rule out disease.",
+        summary_statement=summary,
+        map_method="odir_cam" if model == "odir" else "patch_occlusion",
     )

@@ -46,6 +46,7 @@ class DRGrade(BaseModel):
 
 
 class ScanRecord(BaseModel):
+    map_method: Optional[Literal["odir_cam", "aptos_cam", "patch_occlusion"]] = None
     dr_grade: Optional[DRGrade] = None
     id: str
     created_at: str

@@ -1,55 +1,85 @@
-"""Coarse occlusion sensitivity. Each cell is an actual model rerun."""
+"""Model-derived spatial evidence. Never interpolate across the boundary between eyes."""
 import base64
 from io import BytesIO
+
+import cv2
 import numpy as np
 from PIL import Image
 
 
-def sensitivity(inputs, predict, reference, mirrored=False):
-    changes = np.empty((len(reference), 3, 3 * len(inputs)), dtype=float)
+def paired_cams(cams):
+    if cams.shape != (8, 2, 12, 12) or not np.isfinite(cams).all() or cams.min() < 0:
+        raise RuntimeError("Unexpected ODIR activation maps")
+    # Skip the normal and other outputs, undo the model's right-eye reflection.
+    return np.concatenate((cams[1:7, 0], cams[1:7, 1, :, ::-1]), axis=2)
+
+
+def sensitivity(inputs, predict, reference):
+    # RETFound takes a 224 px center crop after resizing 384 -> 256.
+    # Each encoder patch spans 24 source pixels. Outside the crop is unobserved.
+    changes = np.zeros((len(reference), 16, 32), dtype=np.float32)
     for i, image in enumerate(inputs):
-        for row in range(3):
-            for col in range(3):
+        for row in range(1, 15):
+            for col in range(1, 15):
                 views = list(inputs)
-                masked = image.copy()
-                views[i] = masked
-                x = 2-col if mirrored and i == 1 else col
-                area = np.s_[row*128:(row+1)*128, x*128:(x+1)*128]
-                if image.ndim == 4:
-                    masked[:, :, area[0], area[1]] = 0  # normalized channel means
-                else:
-                    masked[area] = (124, 116, 104)
-                changes[:, row, 3*i+col] = np.asarray(reference) - predict(*views)
+                views[i] = image.copy()
+                views[i][row*24:(row+1)*24, col*24:(col+1)*24] = (124, 116, 104)
+                changes[:, row, i*16+col] = np.asarray(reference) - predict(*views)
     if not np.isfinite(changes).all():
         raise ValueError("Invalid masked scores")
     return changes
 
 
-def heatmap(delta, size, geometry=None):
-    peak = np.abs(delta).max()
-    strength = np.abs(delta) / max(peak, 1e-6)
-    rgb = np.array(np.where((delta > 0)[..., None], [255, 155, 0], [0, 185, 255]) *
-                   strength[..., None], dtype=np.uint8)
-    image = Image.fromarray(rgb)
+def project(delta, size, geometry=None):
+    width, height = size
     if geometry is not None:
-        # Undo APTOS padding and cropping before overlaying on the upload.
+        # Map each displayed pixel to its corresponding cropped and padded cell.
         rows, cols, y, x, n = geometry
-        width, height = size
-        def indices(valid, offset, length):
+        def coordinates(valid, offset, length):
             points = np.minimum(len(valid)-1, ((np.arange(length)+.5)*len(valid)/length).astype(int))
-            return np.minimum(2, (offset + np.cumsum(valid)[points] - 1).clip(min=0)*3//n)
-        image = Image.fromarray(rgb[np.ix_(indices(rows,y,height), indices(cols,x,width))])
+            pos = (offset + np.cumsum(valid)[points] - .5) * delta.shape[0] / n - .5
+            return pos.astype(np.float32), valid[points]
+        xx, keep_x = coordinates(cols, x, width)
+        yy, keep_y = coordinates(rows, y, height)
+        out = cv2.remap(delta, *np.meshgrid(xx, yy), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        out[~keep_y, :] = 0
+        out[:, ~keep_x] = 0
+        return out
+    sides = np.hsplit(delta, 2)
+    return np.hstack([cv2.resize(side, (width//2, height), interpolation=cv2.INTER_LINEAR)
+                      for side in sides])
+
+
+def heatmap(delta, size, geometry=None):
+    values = project(delta.astype(np.float32), size, geometry)
+    if not np.isfinite(values).all():
+        raise ValueError("Invalid spatial output")
+    # Brightness is relative to one target, using a common scale for both eyes.
+    peak = float(np.abs(values).max())
+    strength = np.abs(values) / max(peak, 1e-6)
+    idx = np.rint(strength * 127).astype(np.uint8)
+    idx[values < 0] += 128
+    image = Image.fromarray(idx)
+    palette = []
+    for sign in (1, -1):
+        for i in range(128):
+            t = i / 127
+            palette.extend((int(255*min(1, t*1.8)), int(227*t*t), int(72*t**3)) if sign > 0
+                           else (0, int(215*t), int(255*min(1, t*1.6))))
+    image.putpalette(palette)
     buf = BytesIO()
-    image.resize(size, Image.Resampling.NEAREST).save(buf, "PNG")
+    image.save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 def explain(delta):
-    row, col = np.unravel_index(np.abs(delta).argmax(), delta.shape)
-    change = delta[row, col]
-    if abs(change) < 0.0001:
-        return "No masked region changed this score by 0.0001 or more."
-    side = ("left photo, " if col < 3 else "right photo, ") if delta.shape[1] == 6 else ""
-    position = ("top", "middle", "bottom")[row] + " " + ("left", "center", "right")[col % 3]
-    return (f"Masking the {side}{position} tile {'lowered' if change > 0 else 'raised'} "
-            f"the score by {abs(change):.4f}, the largest change measured.")
+    if delta.max() < 1e-6 or np.ptp(delta) < 1e-6:
+        return "No distinct positive focus was measured."
+    row, col = np.unravel_index(delta.argmax(), delta.shape)
+    n = delta.shape[0]
+    side = ("left" if col < n else "right") + " photo" if delta.shape[1] == n*2 else "image"
+    x, y = (col % n + .5)/n, (row + .5)/n
+    horizontal = ("left", "center", "right")[int(3*x)]
+    vertical = ("upper", "middle", "lower")[int(3*y)]
+    return (f"Peak positive response in the {vertical} {horizontal} of the {side} "
+            f"({x:.0%} across, {y:.0%} down).")

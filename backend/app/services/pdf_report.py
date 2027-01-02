@@ -20,6 +20,15 @@ def _decode_data_url_image(data_url: Optional[str]) -> Optional[io.BytesIO]:
         return None
 
 
+def _overlay(scan, url):
+    from PIL import Image, ImageChops
+    from reportlab.lib.utils import ImageReader
+    source = Image.open(_decode_data_url_image(scan.image_url)).convert("RGB")
+    source.thumbnail((1024, 1024))
+    layer = Image.open(_decode_data_url_image(url)).convert("RGB").resize(source.size)
+    return ImageReader(ImageChops.screen(source.point(lambda v:v*.7), layer))
+
+
 def generate_scan_pdf(scan: ScanRecord) -> bytes:
     """
     Generates a downloadable research-support PDF report for a scan.
@@ -136,8 +145,8 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
         c.setFont("Helvetica", 9)
         for p in scan.predictions:
             c.drawString(0.65 * inch, y, p.class_name)
-            c.drawString(3.1 * inch, y, f"{p.model_score:.3f}")
-            c.drawString(3.8 * inch, y, f"{p.threshold:.2f}")
+            c.drawString(3.1 * inch, y, f"{p.model_score:.4g}")
+            c.drawString(3.8 * inch, y, f"{p.threshold:.4g}")
             c.drawString(
                 4.6 * inch,
                 y,
@@ -179,28 +188,35 @@ def generate_scan_pdf(scan: ScanRecord) -> bytes:
         c.drawString(46, 747, "How the model reached these scores")
         c.setFont("Helvetica", 9)
         y = 725
-        for text in (scan.summary_statement,
-                     "Each tile was covered separately and the score recomputed. Amber means covering it lowered the score. Blue means it raised the score. Brightness is relative within each map. Masks can introduce artifacts. These maps do not identify lesions."):
+        legend = {
+            "odir_cam": "Each eye has 12 x 12 measured activation values. Yellow shows the strongest positive response for each condition. Masking a region can introduce artifacts.",
+            "aptos_cam": "Five models contribute 12 x 12 spatial scores each. Warm areas raise the grade score and blue areas lower it.",
+            "patch_occlusion": "Each model input was masked one patch at a time (14 x 14 per eye). Warm areas lowered the score when hidden. Blue areas raised it.",
+        }.get(scan.map_method, "Each tile was covered and the score recomputed. Amber means the score fell. Blue means it rose.")
+        legend += " Brightness is relative within each map. These maps cannot locate lesions."
+        for text in (scan.summary_statement, legend):
             for line in simpleSplit(text, "Helvetica", 9, 510):
                 c.drawString(46, y, line)
                 y -= 12
             y -= 6
         if scan.dr_grade:
-            c.drawImage(ImageReader(_decode_data_url_image(scan.heatmap_url)), 46, 220, 510, 380, preserveAspectRatio=True)
+            c.drawImage(_overlay(scan, scan.heatmap_url), 46, 220, 510, 380, preserveAspectRatio=True)
         else:
             c.drawString(46, y, "Left photo first, right photo second. Each score applies to the pair.")
             y -= 14
+            step = min(88, (y-52)/len(scan.predictions))
             for item in scan.predictions:
                 if not item.heatmap_url:
                     continue
-                c.drawImage(ImageReader(_decode_data_url_image(item.heatmap_url)), 46, y-76, 152, 76)
+                c.drawImage(_overlay(scan, item.heatmap_url), 46, y-step+5, 152, step-5, preserveAspectRatio=True)
                 c.setFont("Helvetica-Bold", 10)
                 c.drawString(212, y-16, item.class_name)
                 c.setFont("Helvetica", 9)
-                c.drawString(212, y-31, f"Score {item.model_score:.4f} / cutoff {item.threshold:.4f}  -  {item.interpretation}")
-                for i, line in enumerate(simpleSplit(item.description, "Helvetica", 9, 345)):
-                    c.drawString(212, y-48-i*12, line)
-                y -= 88
+                c.drawString(212, y-31, f"Score {item.model_score:.4g} / cutoff {item.threshold:.4g}  -  {item.interpretation}")
+                c.setFont("Helvetica", 8)
+                for i, line in enumerate(simpleSplit(item.description, "Helvetica", 8, 345)):
+                    c.drawString(212, y-44-i*10, line)
+                y -= step
         c.drawString(46, 35, "Research use only. Review with a qualified eye care professional.   |   " + scan.id)
         c.showPage()
     c.save()

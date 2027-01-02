@@ -187,7 +187,7 @@ async def process_single(raw, filename, mode, consent_to_store, model_track, sto
             model_name="APTOS EfficientNet-B0 x5", model_version=registry.model_version,
             processing_time_ms=elapsed, inference_mode="real", is_demo=False,
             consent_to_store=consent_to_store, dr_grade=grade, predictions=[],
-            heatmap_url=overlay, summary_statement=summary,
+            heatmap_url=overlay, summary_statement=summary, map_method="aptos_cam",
         )
         await store.save(record)
         return record

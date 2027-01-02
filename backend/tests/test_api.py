@@ -141,6 +141,7 @@ def test_aptos_real_mode():
             assert grade["grade"] in range(5)
             assert not scan["is_demo"] and not scan["predictions"]
             assert scan["heatmap_url"].startswith("data:image/png;base64,")
+            assert scan["map_method"] == "aptos_cam"
             assert "cutoffs" in scan["summary_statement"]
             scores.append(grade["raw_score"])
             assert api.get(f"/api/scans/{scan['id']}/report").content.startswith(b"%PDF")
@@ -163,6 +164,7 @@ def test_paired_research_report():
     assert scan["right_quality_metrics"]["width"] == 448
     assert not scan["dr_grade"] and not scan["is_demo"]
     assert [p["code"] for p in scan["predictions"]] == ["DR","G","C","AMD","H","M"]
+    assert scan["map_method"] == "odir_cam"
     for finding in scan["predictions"]:
         assert finding["heatmap_url"].startswith("data:image/png;base64,")
         assert finding["flagged"] == (finding["model_score"] >= finding["threshold"])
@@ -201,17 +203,29 @@ def test_paired_model_selection(monkeypatch):
     assert [item["flagged"] for item in scan["predictions"]] == [False]*3 + [True]*3
     assert client.delete("/api/scans/" + scan["id"]).status_code == 200
 
-def test_occlusion_alignment_and_sign():
-    from app.services.occlusion import sensitivity, explain
-    a = np.ones((1, 3, 384, 384), dtype=np.float32)
-    def score(l, r):
-        return np.array([l[0,0,0,0], -r[0,0,383,0]])
-    delta = sensitivity((a, a), score, score(a, a), mirrored=True)
-    assert np.count_nonzero(delta) == 2
-    assert delta[0,0,0] == 1 and delta[1,2,5] == -1
-    assert "lowered" in explain(delta[0])
-    assert "right photo, bottom right tile raised" in explain(delta[1])
-    assert np.all(a == 1)
+def test_native_cam_coordinates_and_eye_boundary():
+    from app.services.occlusion import paired_cams, project, explain
+    cams = np.zeros((8,2,12,12), dtype=np.float32)
+    cams[1,1,2,0] = 7
+    cams[6,0,11,11] = 5
+    maps = paired_cams(cams)
+    assert maps.shape == (6,12,24) and maps[0,2,23] == 7 and maps[5,11,11] == 5
+    assert "upper right of the right photo" in explain(maps[0])
+    assert "No distinct" in explain(maps[1])
+    assert not project(maps[5], (768,384))[:,384:].any()
+    assert not project(maps[0], (768,384))[:,:384].any()
+
+
+def test_single_cam_crop_alignment():
+    from app.services.occlusion import project
+    rows = np.ones(120, dtype=bool)
+    cols = np.zeros(240, dtype=bool)
+    cols[90:210] = True
+    spatial = np.ones((12,12), dtype=np.float32)
+    image = project(spatial, (240,120), (rows,cols,0,0,120))
+    assert image[:,90:210].min() == 1
+    assert not image[:,:90].any() and not image[:,210:].any()
+
 
 def test_private_analysis_job():
     pair = {"left": ("l.png", _make_png_bytes(), "image/png"),
