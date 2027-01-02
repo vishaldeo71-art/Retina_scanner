@@ -53,7 +53,7 @@ def prepare(raw, side):
             raise ValueError("Use JPEG or PNG photos.")
         quality = validate_retinal_image(raw)
         if quality.status == "rejected":
-            raise ValueError(f"The {side} photo failed image quality checks. Choose a clearer image.")
+            raise ValueError(f"The {side} photo failed image quality checks. " + " ".join(quality.issues + quality.recommendations))
         rgb = np.asarray(photo.convert("RGB"))
     valid, reasons, _ = check_fundus(rgb)
     if not valid:

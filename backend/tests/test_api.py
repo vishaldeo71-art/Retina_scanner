@@ -237,3 +237,18 @@ def test_private_analysis_job():
     assert client.get(url).status_code == 422
     assert client.post("/api/analysis", files=pair, data={"model":"retfound"}).status_code == 503
     assert client.post("/api/analysis", files=pair, data={"consent_to_store":"true"}).status_code == 401
+
+
+def test_resolution_independent_sharpness():
+    import cv2
+    from app.services.image_validator import validate_retinal_image
+    def check(arr):
+        return validate_retinal_image(cv2.imencode(".png", arr)[1].tobytes())
+
+    small = cv2.imdecode(np.frombuffer(_make_png_bytes(512,512), np.uint8), 1)
+    large = cv2.resize(small, (2048,2048), interpolation=cv2.INTER_NEAREST)
+    a, b = check(small), check(large)
+    assert a.status == b.status == "passed"
+    assert a.blur_score == b.blur_score and b.width == 2048
+    assert check(cv2.GaussianBlur(large, (0,0), 20)).status == "rejected"
+    assert check(np.zeros_like(large)).status == "rejected"

@@ -51,7 +51,15 @@ def validate_retinal_image(raw_bytes: bytes) -> QualityMetrics:
         recommendations.append("Provide a higher-resolution retinal fundus image.")
 
     gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
-    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    # Laplacian variance depends on pixel spacing. Compare large uploads at
+    # a common scale without changing the model input or exposure checks.
+    sharpness_view = arr
+    if max(width, height) > 512:
+        factor = 512 / max(width, height)
+        size = (max(1, round(width * factor)), max(1, round(height * factor)))
+        sharpness_view = cv2.resize(arr, size, interpolation=cv2.INTER_AREA)
+    sharpness_gray = cv2.cvtColor(sharpness_view, cv2.COLOR_RGB2GRAY)
+    blur_score = float(cv2.Laplacian(sharpness_gray, cv2.CV_64F).var())
     brightness_mean = float(np.mean(gray))
     contrast_std = float(np.std(gray))
 
