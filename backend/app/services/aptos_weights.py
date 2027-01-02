@@ -1,5 +1,6 @@
 """Pinned MIT-licensed model: https://huggingface.co/senanurcetin/aptos-retinopathy-grader"""
 import hashlib
+import json
 from pathlib import Path
 
 REV = "4b41fce128ba2db9f0db52682818813a8af23c3e"
@@ -28,3 +29,11 @@ def verified_models():
 if __name__ == "__main__":
     for model in verified_models():
         print("Verified", model.name, flush=True)
+
+
+def map_graph(path):
+    graph = path.with_suffix(".map.onnx")
+    expected = json.loads((ROOT/"maps.json").read_text())[path.stem]
+    if hashlib.sha256(graph.read_bytes()).hexdigest() != expected:
+        raise ValueError("Unexpected attribution graph")
+    return graph

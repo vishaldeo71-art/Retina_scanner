@@ -15,7 +15,7 @@ import onnxruntime as ort
 from PIL import Image
 
 from app.schemas.scan import PredictionFinding, ScanRecord
-from app.services.aptos_weights import ROOT
+from app.services.aptos_weights import ROOT, map_graph
 from app.services.image_validator import validate_retinal_image
 from app.services.occlusion import sensitivity, heatmap, explain, paired_cams
 from .fundus_check import check_fundus
@@ -42,7 +42,7 @@ def session():
     opts.intra_op_num_threads = opts.inter_op_num_threads = 1
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     opts.enable_cpu_mem_arena = False
-    return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(str(map_graph(path)), opts, providers=["CPUExecutionProvider"])
 
 
 def prepare(raw, side):

@@ -7,7 +7,7 @@ import onnxruntime as ort
 from PIL import Image
 from .occlusion import heatmap, project, explain
 
-from app.services.aptos_weights import verified_models
+from app.services.aptos_weights import verified_models, map_graph
 from app.schemas.scan import DRGrade
 
 CUTS = (0.6680000000000001, 1.1319999999999997, 2.3239999999999994, 3.3)
@@ -32,24 +32,6 @@ def transform(raw):
     return np.ascontiguousarray(pixels.transpose(2, 0, 1)[None]), (mask.any(axis=1), mask.any(axis=0), y, x, n)
 
 
-def with_cam(path):
-    """Reuse the exact linear classifier at each feature position before pooling."""
-    import onnx
-    from onnx import helper, numpy_helper
-    model = onnx.load(path)
-    pool, flatten, head = model.graph.node[-3:]
-    if [n.op_type for n in (pool, flatten, head)] != ["GlobalAveragePool", "Flatten", "Gemm"]:
-        raise ValueError("Unexpected APTOS head")
-    weights = {t.name: t for t in model.graph.initializer}
-    kernel = numpy_helper.to_array(weights[head.input[1]])
-    if kernel.shape != (1, 1280):
-        raise ValueError("Invalid APTOS classifier")
-    model.graph.initializer.append(numpy_helper.from_array(kernel.reshape(1,1280,1,1), "cam_kernel"))
-    model.graph.node.append(helper.make_node("Conv", [pool.input[0], "cam_kernel"], ["cam"], kernel_shape=[1,1]))
-    model.graph.output.append(helper.make_tensor_value_info("cam", onnx.TensorProto.FLOAT, [1,1,12,12]))
-    return model.SerializeToString(), float(numpy_helper.to_array(weights[head.input[2]]).item())
-
-
 class Grader:
     def __init__(self):
         self.sessions = self.load_sessions()
@@ -61,17 +43,16 @@ class Grader:
         opt.enable_cpu_mem_arena = False
         sessions = []
         for path in verified_models():
-            graph, bias = with_cam(path)
-            sessions.append((ort.InferenceSession(graph, opt, providers=["CPUExecutionProvider"]), bias))
-            del graph
+            sessions.append(ort.InferenceSession(str(map_graph(path)), opt, providers=["CPUExecutionProvider"]))
         if len(sessions) != 5:
             raise RuntimeError("Incomplete ensemble")
         return sessions
 
     def scores(self, tensor):
         scores, maps = [], []
-        for session, bias in self.sessions:
-            output, spatial = session.run(["score", "cam"], {"image": tensor})
+        for session in self.sessions:
+            output, spatial, offset = session.run(None, {"image": tensor})
+            bias = float(offset.item())
             score = float(output.item())
             if not np.isfinite(spatial).all() or not np.isclose(
                 spatial.mean() + bias, score, atol=1e-4, rtol=1e-4
